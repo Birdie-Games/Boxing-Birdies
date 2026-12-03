@@ -8,7 +8,7 @@ There's no build step: every bird, texture, building and sound is generated in c
 
 ## Play
 
-**Play online:** https://abbas-is-tuff.github.io/Boxing-Birdies/
+**Play online:** https://birdies-games.github.io/Boxing-Birdies/
 
 ### Offline
 
