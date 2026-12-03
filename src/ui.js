@@ -33,6 +33,8 @@ export class UI {
     this.el.energy.style.width = Math.max(0, Math.min(100, c.energy)) + '%';
     this.el.record.textContent = `${c.record.w}-${c.record.l} (${c.record.ko} KO)`;
     this.el.feathers.textContent = `🪶 ${c.feathers.length}/${featherCount}`;
+    const goal = document.getElementById('hudGoal');
+    if (goal) { const g = c.nextGoals[0]; const t = g ? `🎯 ${g.text}` : '🏆 All goals complete!'; if (goal.textContent !== t) goal.textContent = t; }
   }
 
   prompt(html) {
@@ -96,6 +98,13 @@ export class UI {
     this.el.pHp.style.width = pct(f.p.hp, f.p.maxHp);
     this.el.oHp.style.width = pct(f.o.hp, f.o.maxHp);
     this.el.pSt.style.width = pct(f.p.st, f.p.maxSt);
+    const sup = document.getElementById('fhPSup'), lbl = document.getElementById('fhSupLbl');
+    if (sup) {
+      sup.style.width = Math.min(100, f.p.meter) + '%';
+      const ready = f.p.meter >= 100 && f.playerSuper;
+      sup.classList.toggle('ready', ready);
+      lbl.textContent = f.p.superOn ? f.playerSuper.name : ready ? 'Q: ' + f.playerSuper.name : '';
+    }
     this.el.oSt.style.width = pct(f.o.st, f.o.maxSt);
     this.el.pKd.textContent = '💥'.repeat(f.p.kd);
     this.el.oKd.textContent = '💥'.repeat(f.o.kd);

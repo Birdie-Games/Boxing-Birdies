@@ -7,6 +7,14 @@ export const PUNCHES = {
   hook:  { name: 'hook',  wind: 0.26, active: 0.1,  rec: 0.28, cost: 11, dmg: 11, reach: 1.9,  hand: 'r', windPos: [1.0, 1.6, 0.05],   hitPos: [-0.1, 1.7, 1.25],  twist: -0.45 },
   upper: { name: 'upper', wind: 0.32, active: 0.1,  rec: 0.34, cost: 15, dmg: 15, reach: 1.7,  hand: 'r', windPos: [0.4, 0.85, 0.55],  hitPos: [0.05, 2.15, 1.05], twist: -0.2 },
 };
+// Each of your birds has a signature move, unlocked by filling the super meter.
+export const SUPERS = {
+  pepper: { name: 'THUNDER CREST', desc: 'a lightning-fast jab, hook and uppercut', seq: ['jab', 'hook', 'upper'] },
+  sunny: { name: 'COOKIE CRUMBLE', desc: 'a blur of four jabs and a hook', seq: ['jab', 'jab', 'jab', 'jab', 'hook'] },
+  rosie: { name: 'RED ROCKET', desc: 'a flying, guard-smashing uppercut', seq: ['rocket'] },
+};
+PUNCHES.rocket = { name: 'rocket', wind: 0.32, active: 0.12, rec: 0.45, cost: 0, dmg: 34, reach: 2.7, hand: 'r', windPos: [0.45, 0.7, 0.2], hitPos: [0.05, 2.35, 1.25], twist: -0.35 };
+
 const JUDGES = ['Judge Hoot', 'Judge Coo', 'Judge Pip'];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -25,21 +33,25 @@ class Fighter {
     this.rp = 0; this.rkd = 0; this.rLanded = 0;
     this.byType = { jab: [0, 0], hook: [0, 0], upper: [0, 0] };
     this.windMul = 1;
+    this.meter = 0; this.superOn = false; this.superQ = [];
     this.blockHold = 0; this.think = 0.6; this.strafe = Math.random() < 0.5 ? 1 : -1; this.combo = 0; this.react = null; this.seen = null;
   }
   get tMul() { return 1.18 - this.s.speed / 200; }
   get moveSpeed() { return 2.3 + this.s.speed / 40; }
   canAct() { return !this.action && this.stun <= 0 && !this.down && this.dodgeT <= 0; }
-  startPunch(type) {
+  startPunch(type, free = false) {
     if (!this.canAct()) {
-      if (this.action && this.action.phase !== 'wind') this.buffer = { type, t: 0.35 };
+      if (!free && this.action && this.action.phase !== 'wind') this.buffer = { type, t: 0.35 };
       return false;
     }
     const P = PUNCHES[type];
-    if (this.st < P.cost * 0.4) return false;
-    this.st = Math.max(0, this.st - P.cost);
-    this.action = { type, P, phase: 'wind', t: 0, dur: P.wind * this.tMul * this.windMul };
+    if (!free) {
+      if (this.st < P.cost * 0.4) return false;
+      this.st = Math.max(0, this.st - P.cost);
+    }
+    this.action = { type, P, phase: 'wind', t: 0, dur: P.wind * this.tMul * this.windMul * (this.superOn ? 0.45 : 1) };
     this.blocking = false;
+    if (!this.byType[type]) this.byType[type] = [0, 0];
     this.thrown++; this.byType[type][0]++;
     return true;
   }
@@ -76,7 +88,7 @@ export class Fight {
     this.p.pos.set(0, 2.2); this.o.pos.set(0, -2.2);
     this.p.knock.set(0, 0); this.o.knock.set(0, 0);
     for (const f of [this.p, this.o]) {
-      f.action = null; f.stun = 0; f.dodgeT = 0; f.blocking = false; f.buffer = null; f.sitting = false;
+      f.action = null; f.stun = 0; f.dodgeT = 0; f.blocking = false; f.buffer = null; f.sitting = false; f.superOn = false; f.superQ = [];
       f.bird.rig.rotation.set(0, 0, 0); f.bird.rig.position.set(0, 0, 0);
       f.rp = 0; f.rkd = 0; f.rLanded = 0;
     }
@@ -134,6 +146,7 @@ export class Fight {
     this.animate(o, p, dt);
     this.updateReferee(dt);
     this.updateTeam(dt);
+    this.p.bird.setGlow(this.p.superOn ? 2.2 : 0);
     this.o.bird.setGlow(this.D.telegraph && o.action && o.action.phase === 'wind' ? 1.6 : 0);
     if (this.arena) {
       this.jumboT -= dt;
@@ -168,6 +181,7 @@ export class Fight {
     } else move = f.clone().multiplyScalar(ax.y).add(right.clone().multiplyScalar(ax.x));
     if (move.lengthSq() > 1) move.normalize();
     p.blocking = input.isDown('ShiftLeft', 'ShiftRight') && !p.action && p.stun <= 0 && !p.down;
+    if (input.wasPressed('KeyQ') && p.meter >= 100 && p.canAct() && this.playerSuper) { this.activateSuper(p, o); return V2(); }
     if (input.wasPressed('KeyJ', 'Mouse0', 'KeyU')) p.startPunch('jab');
     else if (input.wasPressed('KeyK', 'Mouse2', 'KeyI')) p.startPunch('hook');
     else if (input.wasPressed('KeyL', 'Mouse1', 'KeyO')) p.startPunch('upper');
@@ -178,6 +192,31 @@ export class Fight {
       sfx.whiff();
     }
     return move.multiplyScalar(p.moveSpeed);
+  }
+
+  activateSuper(f, other) {
+    const S = this.playerSuper;
+    f.meter = 0; f.superOn = true; f.superQ = [...S.seq];
+    f.blocking = false;
+    const dir = other.pos.clone().sub(f.pos).normalize();
+    if (S.seq[0] === 'rocket') f.knock.copy(dir).multiplyScalar(7);
+    this.ui.announce(S.name, 1.2);
+    this.particles.burst(f.bird.root.position.clone().add(new THREE.Vector3(0, 1.6, 0)), 0xffd23f, 22, 6);
+    this.shake = 0.35; this.world.crowdHype = 1.6;
+    f.bird.setCrest(1);
+    sfx.levelUp(); sfx.cheer(0.5);
+    this.startPunchQueued(f);
+  }
+
+  startPunchQueued(f) {
+    if (f.superOn && !f.action && f.superQ.length && !f.down && f.stun <= 0) {
+      // Step in after each blow so the whole combination connects.
+      const other = f === this.p ? this.o : this.p;
+      const to = other.pos.clone().sub(f.pos), d = to.length();
+      if (d > 1.3 && f.superQ[0] !== 'rocket') f.knock.copy(to.normalize()).multiplyScalar((d - 1.15) * 7);
+      f.startPunch(f.superQ.shift(), true);
+    }
+    if (f.superOn && !f.action && !f.superQ.length) f.superOn = false;
   }
 
   aiControl(ai, pl, dt) {
@@ -268,7 +307,8 @@ export class Fight {
           a.phase = 'rec'; a.dur = a.P.rec * f.tMul;
         } else {
           f.action = null;
-          if (f.buffer) { const t = f.buffer.type; f.buffer = null; f.startPunch(t); }
+          if (f.superOn) this.startPunchQueued(f);
+          else if (f.buffer) { const t = f.buffer.type; f.buffer = null; f.startPunch(t); }
         }
       }
     }
@@ -299,10 +339,14 @@ export class Fight {
     const stamF = 0.5 + 0.5 * clamp((att.st / att.maxSt) * 1.6, 0, 1);
     let dmg = P.dmg * (0.55 + att.s.power / 75) * (1 - def.s.defense / 220) * stamF * att.eff;
     dmg *= att.isPlayer ? this.D.dealt : this.D.taken;
+    if (att.superOn) dmg *= 1.3;
     const hitPos = def.bird.root.position.clone().add(new THREE.Vector3(0, 1.8, 0));
 
     if (def.blocking) {
-      const through = P.name === 'upper' ? 0.32 : 0.12;
+      const through = att.superOn ? 0.6 : P.name === 'upper' ? 0.32 : 0.12;
+      if (att.isPlayer && !att.superOn) att.meter = Math.min(100, att.meter + dmg * 0.6);
+      if (def.isPlayer) def.meter = Math.min(100, def.meter + dmg * 0.8);
+      if (att.superOn && P.name === 'rocket') def.st = 0;
       def.st -= dmg * (def.isPlayer ? 1.2 : 1.5);
       def.hp -= dmg * through;
       att.points += dmg * 0.3; att.rp += dmg * 0.3;
@@ -320,11 +364,22 @@ export class Fight {
     if (counter) dmg *= 1.4;
     def.hp -= dmg; def.taken += dmg;
     att.points += dmg + (counter ? 3 : 0); att.rp += dmg + (counter ? 3 : 0);
-    att.landed++; att.rLanded++; att.byType[P.name][1]++;
+    att.landed++; att.rLanded++; (att.byType[P.name] || (att.byType[P.name] = [0, 0]))[1]++;
+    if (att.isPlayer && !att.superOn) {
+      const was = att.meter; att.meter = Math.min(100, att.meter + dmg * 2.4);
+      if (was < 100 && att.meter >= 100 && this.playerSuper) { this.ui.callout('SUPER READY! Press Q', '#fde047'); sfx.good(); }
+    }
+    if (def.isPlayer) def.meter = Math.min(100, def.meter + dmg * 1.0);
+    if (att.isPlayer && att.superOn) { this.superLanded = true; this.particles.burst(hitPos, 0xffd23f, 10, 6); }
+    if (def.superOn) {
+      // Super armor: the signature move can't be interrupted.
+      if (def.hp <= 0) this.knockdown(def, att);
+      return;
+    }
     def.action = null; def.buffer = null;
     def.stun = 0.22 + (P.name === 'upper' ? 0.18 : 0) + (counter ? 0.1 : 0);
     def.recoil = 1;
-    def.knock.copy(dir).multiplyScalar(1.5 + dmg * 0.25);
+    def.knock.copy(dir).multiplyScalar((1.5 + dmg * 0.25) * (att.superOn && P.name !== 'rocket' ? 0.3 : 1));
     def.bird.setDamage(clamp(def.taken / (def.maxHp * 2.2), 0, 1));
     att.bird.setCrest(1);
     this.particles.burst(hitPos, def.bird.opts.body, 5 + Math.round(dmg * 0.6), 4 + dmg * 0.2);
@@ -507,7 +562,7 @@ export class Fight {
     this.result = {
       win, draw: !winner, method, round: this.round, cards: this.cardsText || null,
       landed: this.p.landed, thrown: this.p.thrown, oLanded: this.o.landed, oThrown: this.o.thrown, kdGiven: this.o.kd, kdTaken: this.p.kd,
-      byType: this.p.byType,
+      byType: this.p.byType, superLanded: !!this.superLanded,
     };
   }
 
@@ -595,7 +650,7 @@ export class Fight {
       const off = P.hand === 'l' ? 'r' : 'l';
       b.setHand(off, POSES.guard[off]);
       if (a.phase === 'wind') { b.setHand(P.hand, P.windPos, 18); twist = P.name === 'hook' ? 0.35 : 0.05; }
-      else if (a.phase === 'active') { b.setHand(P.hand, P.hitPos, 40); leanX = 0.18; twist = P.twist; }
+      else if (a.phase === 'active') { b.setHand(P.hand, P.hitPos, 40); leanX = 0.18; twist = P.twist; if (P.name === 'rocket') rigY = 0.7; }
       else { b.setHand(P.hand, POSES.guard[P.hand], 12); leanX = 0.06; }
     } else if (f.stun > 0) {
       b.setPose('droop', 10);

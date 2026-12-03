@@ -4,11 +4,15 @@
 
 A 3D open-world boxing career game starring birds, built with [Three.js](https://threejs.org/). Pick one of three real birds, Lightning, Cookie or Abbas, and fight your way from unranked to Undisputed Featherweight Champion of **Featherton**.
 
-There's no build step and there are no asset files: every bird, texture, building and sound is generated in code.
+There's no build step: every bird, texture, building and sound is generated in code. Three.js and the two fonts are stored in `vendor/`, so the game needs no internet connection.
 
 ## Play
 
-**Play online:** https://abbas-is-tuff.github.io/Boxing-Birdies/
+**Play online:** https://birdie-games.github.io/Boxing-Birdies/
+
+### Offline
+
+Open the game once with a connection and it saves itself on your device (you'll see "Saved for offline play"). After that it starts and plays with no internet, including from a home-screen icon. Updates download in the background the next time you're online.
 
 To run it yourself, serve the folder with any static web server (ES modules don't load from `file://`):
 
@@ -32,6 +36,20 @@ Pick one to box. The other two are your **corner team**: they live in the yard b
 - **Traffic**: cars, taxis, pickups and a Featherton Transit bus drive the main roads with bird drivers. They loop the plaza roundabout, stop for birds crossing, and honk if you stand in the road.
 - **Drive**: walk up to any parked car and press **E**. Your red sports car is parked next to your nest, and there are more at the gym, Seed & Feed and the Coliseum lot. Townsbirds hop out of your way (and tell you about it).
 - **More birds**: 33 species in all, including penguins, peacocks, puffins, kingfishers, woodpeckers, swans, Canada geese (flying in V formation), hummingbirds, canaries and blue-and-gold macaws. Many townsbirds wear caps, beanies, cowboy hats, top hats and shades.
+
+## Signature moves
+
+Land punches (or block them) to fill the ★ super meter, then press **Q** (or the ★ button on touch screens):
+
+- **Lightning: Thunder Crest**, a lightning-fast jab, hook and uppercut.
+- **Cookie: Cookie Crumble**, a blur of four jabs and a hook.
+- **Abbas: Red Rocket**, a flying uppercut that smashes through a guard.
+
+Signature moves hit harder, punch through blocks, and can't be interrupted.
+
+## Goals
+
+The 🎯 line under your stats shows your next goal, from your first training session to becoming champion. There are 13 in all, each with a cash reward. See them all under **C**.
 
 ## Outfits
 
@@ -71,6 +89,7 @@ Chosen at the start and changeable any time under **C → Settings**:
 | L | Uppercut |
 | Shift (hold) | Block |
 | Space (+ direction) | Dodge |
+| Q | Signature move (when the ★ meter is full) |
 | V | Switch camera (over the shoulder / TV) |
 | Mash J/K/L | Get up after a knockdown |
 
@@ -101,4 +120,7 @@ src/ui.js        HUD, fight HUD, modals, minimap
 src/input.js     keyboard, mouse and touch input
 src/audio.js     synthesized sound effects
 src/particles.js feather particles
+sw.js            service worker that saves the game for offline play
+vendor/          Three.js r160 and the Bungee/Nunito fonts, stored locally
+tools/           check-offline.mjs, run before each deploy
 ```

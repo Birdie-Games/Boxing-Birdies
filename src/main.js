@@ -5,9 +5,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { makeBird, SPECIES } from './bird.js';
 import { World, lerpAngle, RING, RING_CORNERS, HOME, GYM, SHOP, ARENA, TOWER, WORLD_R, TEAM_SPOTS } from './world.js';
-import { Career, SHOP_ITEMS, statsFor, MY_BIRDS, DIFFICULTY, OUTFITS, OUTFIT_SLOTS } from './career.js';
+import { Career, SHOP_ITEMS, statsFor, MY_BIRDS, DIFFICULTY, OUTFITS, OUTFIT_SLOTS, GOALS } from './career.js';
 import { Vehicles, seatBird } from './vehicles.js';
-import { Fight } from './fight.js';
+import { Fight, SUPERS } from './fight.js';
 import { Training, STATIONS } from './training.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
@@ -21,7 +21,7 @@ const TIME_SCALE = 1; // game minutes per real second
 // ---------- settings ----------
 const SETTINGS_KEY = 'boxing-birdies-settings';
 const settings = (() => {
-  const base = { quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'low' : 'high', cam: 'shoulder' };
+  const base = { quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'low' : 'high', cam: 'shoulder', volume: 1, qualityChosen: false };
   try { Object.assign(base, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { /* ignore */ }
   const q = new URLSearchParams(location.search).get('q');
   if (q === 'low' || q === 'high') base.quality = q;
@@ -63,6 +63,7 @@ addEventListener('resize', () => {
   if (composer) composer.setSize(innerWidth, innerHeight);
 });
 
+sfx.setVolume(settings.volume);
 const ui = new UI();
 const input = new Input(renderer.domElement);
 input.onTouchEnabled = () => { if (G.mode !== 'title') ui.el.touch.classList.remove('hidden'); };
@@ -346,6 +347,10 @@ function updateWorldMode(dt) {
     }
     if (input.wasPressed('KeyC', 'Tab')) careerPanel();
     if (input.wasPressed('KeyH', 'Escape')) helpPanel();
+    if (input.wasPressed('KeyM')) {
+      settings.volume = settings.volume > 0 ? 0 : 1; saveSettings(); sfx.setVolume(settings.volume);
+      ui.toast(settings.volume ? '🔊 Sound on' : '🔇 Sound off (press M to turn it back on)');
+    }
 
     checkFeathers();
   } else {
@@ -378,6 +383,32 @@ function drawMap() {
   ui.drawMinimap(world, G.player.pos, G.player.yaw, { markers, dots });
 }
 
+// ---------- goals ----------
+function completeGoal(id) {
+  const c = G.career;
+  if (!c || c.goalsDone.includes(id)) return;
+  const g = GOALS.find((x) => x.id === id);
+  if (!g) return;
+  c.goalsDone.push(id);
+  c.money += g.reward;
+  ui.toast(`🎯 Goal complete: ${g.text} (+$${g.reward})`, '#4ade80', 5000);
+  sfx.levelUp();
+  c.save();
+}
+
+function checkGoals() {
+  const c = G.career;
+  if (c.feathers.length >= 3) completeGoal('feathers3');
+  if (c.feathers.length >= 10) completeGoal('feathers10');
+  if (c.feathers.length >= 20) completeGoal('feathers20');
+  if (c.playerRank <= 5) completeGoal('rank5');
+  if (c.champion) completeGoal('champ');
+}
+
+function goalsHTML(c) {
+  return `<ul class="goal-list">${GOALS.map((g) => `<li class="${c.goalsDone.includes(g.id) ? 'done' : ''}"><span>${c.goalsDone.includes(g.id) ? '✅' : '🎯'} ${g.text}</span><span class="muted">$${g.reward}</span></li>`).join('')}</ul>`;
+}
+
 function checkFeathers() {
   for (const f of world.feathers) {
     if (f.taken) continue;
@@ -389,6 +420,7 @@ function collectFeather(f) {
   const c = G.career;
   f.taken = true; f.mesh.visible = false;
   c.feathers.push(f.id);
+  setTimeout(checkGoals, 600);
   c.money += 30; c.fame += 2;
   const k = ['power', 'speed', 'stamina', 'defense'][Math.floor(Math.random() * 4)];
   c.addStat(k, 1);
@@ -553,6 +585,7 @@ function careerPanel() {
     <p>Record <b>${c.record.w}-${c.record.l}${c.record.d ? `-${c.record.d}` : ''}</b> (${c.record.ko} KOs) · Fame <b>${Math.floor(c.fame)}</b> · Money <b>$${Math.floor(c.money)}</b></p>
     <p>Day ${c.day}, ${c.timeLabel} · Golden feathers ${c.feathers.length}/${world.feathers.length}${c.champion ? ` · 🏆 Title defenses: ${c.titleDefenses}` : ''} · Difficulty: ${c.D.label}</p>
     <p class="muted">Corner team: ${G.team.map((t) => t.name).join(' & ')} · Gear: ${c.gear.length ? c.gear.map((g) => SHOP_ITEMS.find((i) => i.id === g).name).join(', ') : 'none yet'}</p>
+    <b>Goals</b> <span class="muted">(${c.goalsDone.length}/${GOALS.length} done)</span>${goalsHTML(c)}
     <b>Rankings</b>${rankingsHTML(c)}`,
     [{ label: 'Settings', secondary: true, onClick: settingsPanel }, { label: 'Controls', secondary: true, onClick: helpPanel }, { label: 'Save', secondary: true, onClick: () => { c.save(); ui.toast('Game saved.'); } }, { label: 'Close' }]);
 }
@@ -566,6 +599,8 @@ function settingsPanel() {
     <p><b>Graphics</b></p>
     <div class="diff" id="gfx"><button data-q="high" class="${settings.quality === 'high' ? 'sel' : ''}">High</button><button data-q="low" class="${settings.quality === 'low' ? 'sel' : ''}">Low (faster)</button></div>
     <p class="diff-desc">Low turns off glow effects and lowers resolution now. Grass, trees and bird counts change the next time the game loads.</p>
+    <p><b>Sound</b></p>
+    <div class="diff" id="vol">${[[0, 'Off'], [0.5, 'Quiet'], [1, 'Full']].map(([v, l]) => `<button data-v="${v}" class="${settings.volume === v ? 'sel' : ''}">${l}</button>`).join('')}</div>
     <p><b>Fight camera</b></p>
     <div class="diff" id="camsel"><button data-c="shoulder" class="${settings.cam === 'shoulder' ? 'sel' : ''}">Over the shoulder</button><button data-c="tv" class="${settings.cam === 'tv' ? 'sel' : ''}">TV broadcast</button></div>`,
     [{ label: 'Done' }]);
@@ -575,8 +610,13 @@ function settingsPanel() {
     body.querySelector('#sdesc').textContent = c.D.desc;
     ui.toast(`Difficulty: ${c.D.label}`);
   });
+  body.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => {
+    settings.volume = +b.dataset.v; saveSettings(); sfx.setVolume(settings.volume);
+    body.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('sel', x === b));
+    if (settings.volume) sfx.coin();
+  });
   body.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => {
-    settings.quality = b.dataset.q; saveSettings(); applyQuality();
+    settings.quality = b.dataset.q; settings.qualityChosen = true; saveSettings(); applyQuality();
     body.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('sel', x === b));
   });
   body.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
@@ -587,9 +627,9 @@ function settingsPanel() {
 
 function helpPanel() {
   ui.modal('Controls', `
-    <p><b>Exploring</b><br><kbd>W A S D</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump; tap again in the air to flap, hold to glide (uses the wing meter) · drag mouse / <kbd>Q</kbd> <kbd>R</kbd> to turn camera · wheel zoom · <kbd>E</kbd> interact · <kbd>C</kbd> career & settings</p>
+    <p><b>Exploring</b><br><kbd>W A S D</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump; tap again in the air to flap, hold to glide (uses the wing meter) · drag mouse / <kbd>Q</kbd> <kbd>R</kbd> to turn camera · wheel zoom · <kbd>E</kbd> interact · <kbd>C</kbd> career, goals & settings · <kbd>M</kbd> mute</p>
     <p><b>Driving</b><br>Walk up to a parked car and press <kbd>E</kbd>. <kbd>W</kbd>/<kbd>S</kbd> gas and brake/reverse · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>F</kbd> horn · <kbd>E</kbd> get out. Your red sports car is parked next to your nest.</p>
-    <p><b>Fighting</b><br><kbd>W A S D</kbd> move & circle · <kbd>J</kbd> / left-click jab · <kbd>K</kbd> / right-click hook · <kbd>L</kbd> uppercut · hold <kbd>Shift</kbd> block · <kbd>Space</kbd> dodge (+ direction) · <kbd>V</kbd> switch camera. Knocked down? Mash <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> to get up!</p>
+    <p><b>Fighting</b><br><kbd>W A S D</kbd> move & circle · <kbd>J</kbd> / left-click jab · <kbd>K</kbd> / right-click hook · <kbd>L</kbd> uppercut · hold <kbd>Shift</kbd> block · <kbd>Space</kbd> dodge (+ direction) · <kbd>Q</kbd> signature move when the ★ meter is full · <kbd>V</kbd> switch camera. Knocked down? Mash <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> to get up!</p>
     <p><b>Career</b><br>Train at the gym, spar with your corner team, eat at Seed & Feed and sleep at your nest. Climb the Coliseum rankings, win street fights for cash, and become champion.</p>`,
     [{ label: 'Got it' }]);
 }
@@ -609,6 +649,7 @@ function startTraining(id) {
       let gain = 0;
       if (r.acc >= 0.25) gain = Math.max(1, Math.round((1.5 + r.acc * 5.5) * Math.max(0.3, 1 - c.stats[stat] / 120) * c.D.train));
       c.addStat(stat, gain);
+      completeGoal('train');
       const grade = r.acc > 0.9 ? 'S' : r.acc > 0.75 ? 'A' : r.acc > 0.55 ? 'B' : r.acc > 0.25 ? 'C' : 'F';
       if (gain) sfx.levelUp(); else sfx.bad();
       G.training = null;
@@ -639,7 +680,7 @@ function beginFight({ opp, oppBird, center, bounds, rounds, roundTime, kind, npc
   G.fight = new Fight({
     scene, world, ui, particles, camera, center, bounds, rounds, roundTime, kind, D: c.D, team, camMode: settings.cam,
     playerBird: G.player.bird, playerStats: { ...c.stats }, playerName: c.name, playerEff: eff,
-    oppBird, opp, introText: kind === 'arena' ? 'ROUND 1' : kind === 'spar' ? 'SPARRING!' : 'STREET FIGHT!',
+    oppBird, opp, playerSuper: SUPERS[c.birdId], introText: kind === 'arena' ? 'ROUND 1' : kind === 'spar' ? 'SPARRING!' : 'STREET FIGHT!',
     onEnd: (res) => endFight(res, { opp, oppBird, kind, npc, sparWith }),
   });
   G.fight.onCamMode = (m) => { settings.cam = m; saveSettings(); };
@@ -786,6 +827,7 @@ function endFight(res, { opp, oppBird, kind, npc, sparWith }) {
     if (res.win) {
       c.money += ch.purse; c.fame += 3 + (ko ? 2 : 0); c.record.w++; if (ko) c.record.ko++;
       c.streetBeaten.push(ch.name);
+      completeGoal('street');
       if (npc.marker) { npc.bird.root.remove(npc.marker); npc.marker = null; }
       npc.challenger = null;
       title = 'Street Win!';
@@ -804,6 +846,7 @@ function endFight(res, { opp, oppBird, kind, npc, sparWith }) {
     const k = ['power', 'speed', 'stamina', 'defense'][Math.floor(Math.random() * 4)];
     const gain = res.win ? 2 : 1;
     c.addStat(k, gain);
+    completeGoal('spar');
     title = res.win ? 'Sparring win!' : 'Good session';
     lines.push(res.win ? `${c.name} got the better of <b>${sparWith.name}</b> today (${res.method}).` : `<b>${sparWith.name}</b> took this one (${res.method}). Great work anyway.`);
     lines.push(`<b>${k.toUpperCase()} +${gain}</b> → ${c.stats[k]}. Sparring doesn't count on your record.`);
@@ -812,6 +855,10 @@ function endFight(res, { opp, oppBird, kind, npc, sparWith }) {
   }
   if (res.cards) lines.push(`<div class="cards">${res.cards.join('<br>')}</div>`);
   const bt = res.byType;
+  if (res.superLanded) completeGoal('super');
+  if (res.win && ko) completeGoal('ko');
+  if (res.win && kind === 'arena') completeGoal('arena1');
+  checkGoals();
   lines.push(`<span class="muted">Punches landed ${res.landed}/${res.thrown} (${acc}%) · jabs ${bt.jab[1]}/${bt.jab[0]} · hooks ${bt.hook[1]}/${bt.hook[0]} · uppercuts ${bt.upper[1]}/${bt.upper[0]} · knockdowns ${res.kdGiven} given, ${res.kdTaken} taken</span>`);
   G.mode = 'world';
   ui.showHUD(true);
@@ -821,6 +868,7 @@ function endFight(res, { opp, oppBird, kind, npc, sparWith }) {
 
 // ---------- driving ----------
 function enterCar(car) {
+  if (car.mine) completeGoal('drive');
   G.mode = 'drive'; G.car = car; car.driven = true; car.speed = 0; car.steer = 0;
   const b = G.player.bird;
   scene.remove(b.root); car.group.add(b.root); seatBird(b, car.T);
@@ -963,7 +1011,7 @@ function wardrobeDialog(atShop) {
       if (buy) {
         const it = OUTFITS[slot].find((x) => x.id === id);
         if (c.money < it.price) return;
-        c.money -= it.price; c.wardrobe.push(id); sfx.coin(); ui.toast(`Bought ${it.name}!`, '#f9a8d4');
+        c.money -= it.price; c.wardrobe.push(id); completeGoal('outfit'); sfx.coin(); ui.toast(`Bought ${it.name}!`, '#f9a8d4');
       }
       c.outfit[slot] = id;
       applyOutfit();
@@ -1002,12 +1050,32 @@ function updateTitle(dt) {
   world.updateNPCs(dt, new THREE.Vector3(999, 0, 999));
 }
 
+// ---------- automatic graphics adjustment ----------
+// If the game runs slowly on High while exploring, switch to Low once (unless you picked High yourself).
+const perf = { start: 0, frames: 0, done: false };
+function watchPerformance() {
+  if (perf.done || G.mode !== 'world' || ui.modalOpen || settings.quality !== 'high' || settings.qualityChosen) { perf.start = 0; perf.frames = 0; return; }
+  const now = performance.now();
+  if (!perf.start) { perf.start = now; perf.frames = 0; return; }
+  perf.frames++;
+  const secs = (now - perf.start) / 1000;
+  if (secs < 8) return;
+  const fps = perf.frames / secs;
+  perf.done = true;
+  if (fps < 28) {
+    settings.quality = 'low'; saveSettings(); applyQuality();
+    ui.toast(`Switched to faster graphics (it was running at ${Math.round(fps)} fps). Change it in C → Settings.`, '#93c5fd', 7000);
+  }
+}
+
 // ---------- main loop ----------
 const clock = new THREE.Clock();
 function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, clock.getDelta());
+  watchPerformance();
   if (ui.modalOpen && input.wasPressed('Escape')) { ui.closeModal(); input.pressed.clear(); }
+  if (document.body.dataset.mode !== G.mode) document.body.dataset.mode = G.mode;
   if (G.mode === 'title') updateTitle(dt);
   else {
     const c = G.career;
@@ -1046,4 +1114,15 @@ function frame() {
 
 buildTitle();
 frame();
+
+// Offline play: a service worker saves the game on this device after the first visit.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const firstInstall = !navigator.serviceWorker.controller;
+  if (firstInstall) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      ui.toast('Saved for offline play: Boxing Birdies now works without internet.', '#4ade80', 6000);
+    }, { once: true });
+  }
+  navigator.serviceWorker.register('./sw.js').catch(() => { /* not allowed here (for example inside an embedded preview) */ });
+}
 window.__game = { G, world, scene, camera, ui, renderer, vehicles };

@@ -110,6 +110,23 @@ export const OUTFITS = {
 export const OUTFIT_SLOTS = [['gloves', 'Gloves'], ['trunks', 'Trunks'], ['hats', 'Hats'], ['glasses', 'Shades']];
 const findItem = (slot, id) => OUTFITS[slot].find((i) => i.id === id) || OUTFITS[slot][0];
 
+// Goals give the open world some direction. Each pays a reward once.
+export const GOALS = [
+  { id: 'train', text: 'Train once at Feather Fists Gym', reward: 40 },
+  { id: 'spar', text: 'Spar with one of your teammates at the nest', reward: 40 },
+  { id: 'feathers3', text: 'Find 3 golden feathers', reward: 60 },
+  { id: 'drive', text: 'Take your red sports car for a drive', reward: 30 },
+  { id: 'street', text: 'Win a street fight (look for birds with a !)', reward: 60 },
+  { id: 'outfit', text: 'Buy something at Plume Boutique', reward: 50 },
+  { id: 'arena1', text: 'Win your first Coliseum bout', reward: 120 },
+  { id: 'super', text: 'Land your signature move in a fight (Q)', reward: 60 },
+  { id: 'ko', text: 'Win a fight by knockout', reward: 80 },
+  { id: 'feathers10', text: 'Find 10 golden feathers', reward: 150 },
+  { id: 'rank5', text: 'Climb to #5 in the Coliseum rankings', reward: 250 },
+  { id: 'feathers20', text: 'Find all 20 golden feathers', reward: 300 },
+  { id: 'champ', text: 'Become the Undisputed Featherweight Champion', reward: 1000 },
+];
+
 export class Career {
   constructor(data) { Object.assign(this, data); }
 
@@ -127,6 +144,7 @@ export class Career {
       foughtArenaToday: false, sparredToday: [],
       outfit: { gloves: 'g-own', trunks: 't-own', hats: 'h-none', glasses: 'x-none' },
       wardrobe: ['g-own', 't-own', 'h-none', 'x-none'],
+      goalsDone: [],
     });
   }
 
@@ -140,6 +158,7 @@ export class Career {
       c.name = c.bird.name;
       if (!c.outfit) c.outfit = { gloves: 'g-own', trunks: 't-own', hats: 'h-none', glasses: 'x-none' };
       if (!c.wardrobe) c.wardrobe = ['g-own', 't-own', 'h-none', 'x-none'];
+      if (!c.goalsDone) c.goalsDone = [];
       return c;
     } catch (e) { return null; }
   }
@@ -164,6 +183,8 @@ export class Career {
       hat: h.hat || null, hatColor: h.color, glasses: x.glasses || null,
     };
   }
+
+  get nextGoals() { return GOALS.filter((g) => !this.goalsDone.includes(g.id)); }
 
   get avg() { const s = this.stats; return (s.power + s.speed + s.stamina + s.defense) / 4; }
 
