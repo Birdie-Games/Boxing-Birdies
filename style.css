@@ -166,3 +166,24 @@ body.touch .wing { top: 125px; width: 190px; }
 .wear-name { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .sw { width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--edge); flex-shrink: 0; }
 .title-logo { display: block; width: min(560px, 100%); height: auto; margin: 0 auto; filter: drop-shadow(0 8px 24px rgba(0,0,0,.45)); }
+.super-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 13px; color: #fde047; text-shadow: 0 1px 0 #000; }
+.super-row .bar { flex: 1; margin: 0; }
+.fill.sup { background: linear-gradient(90deg, #a16207, #fde047); }
+.fill.sup.ready { background: linear-gradient(90deg, #fde047, #fff7c2, #fde047); animation: supglow .8s ease-in-out infinite alternate; }
+@keyframes supglow { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+.sup-lbl { font-family: 'Bungee', sans-serif; font-size: 11px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .fill.sup.ready { animation: none; } }
+.goal-line { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edge); font-size: 12px; font-weight: 800; color: #bbf7d0; line-height: 1.3; }
+.goal-list { list-style: none; margin: 6px 0 12px; padding: 0; font-size: 14px; }
+.goal-list li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 8px; border-radius: 8px; }
+.goal-list li:nth-child(odd) { background: rgba(255,255,255,.04); }
+.goal-list li.done { color: var(--muted); text-decoration: line-through; }
+/* Touch buttons only show in the modes they're useful in */
+#tbtns button[data-modes] { display: none; }
+#tbtns small[class^="m-"] { display: none; }
+body[data-mode="world"] #tbtns button[data-modes~="world"], body[data-mode="fight"] #tbtns button[data-modes~="fight"],
+body[data-mode="training"] #tbtns button[data-modes~="training"], body[data-mode="drive"] #tbtns button[data-modes~="drive"] { display: flex; }
+body[data-mode="world"] #tbtns small.m-world, body[data-mode="fight"] #tbtns small.m-fight,
+body[data-mode="training"] #tbtns small.m-training, body[data-mode="drive"] #tbtns small.m-drive { display: block; }
+#tbtns button.super { background: linear-gradient(135deg, #fde047, #f59e0b); }
+body[data-mode="training"] #joy { display: none; }

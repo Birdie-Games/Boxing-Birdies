@@ -37,6 +37,20 @@ Pick one to box. The other two are your **corner team**: they live in the yard b
 - **Drive**: walk up to any parked car and press **E**. Your red sports car is parked next to your nest, and there are more at the gym, Seed & Feed and the Coliseum lot. Townsbirds hop out of your way (and tell you about it).
 - **More birds**: 33 species in all, including penguins, peacocks, puffins, kingfishers, woodpeckers, swans, Canada geese (flying in V formation), hummingbirds, canaries and blue-and-gold macaws. Many townsbirds wear caps, beanies, cowboy hats, top hats and shades.
 
+## Signature moves
+
+Land punches (or block them) to fill the ★ super meter, then press **Q** (or the ★ button on touch screens):
+
+- **Lightning: Thunder Crest**, a lightning-fast jab, hook and uppercut.
+- **Cookie: Cookie Crumble**, a blur of four jabs and a hook.
+- **Abbas: Red Rocket**, a flying uppercut that smashes through a guard.
+
+Signature moves hit harder, punch through blocks, and can't be interrupted.
+
+## Goals
+
+The 🎯 line under your stats shows your next goal, from your first training session to becoming champion. There are 13 in all, each with a cash reward. See them all under **C**.
+
 ## Outfits
 
 **Plume Boutique** (just east of the plaza) sells 10 glove colors, 10 trunk styles, hats (headbands, caps, a beanie, a cowboy hat, a top hat) and black or gold shades. Win the title to unlock the Champion's Crown. Swap between outfits you own at your nest. Your outfit shows up everywhere, including in the ring.
@@ -75,6 +89,7 @@ Chosen at the start and changeable any time under **C → Settings**:
 | L | Uppercut |
 | Shift (hold) | Block |
 | Space (+ direction) | Dodge |
+| Q | Signature move (when the ★ meter is full) |
 | V | Switch camera (over the shoulder / TV) |
 | Mash J/K/L | Get up after a knockdown |
 

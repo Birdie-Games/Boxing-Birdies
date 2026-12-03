@@ -1,11 +1,12 @@
 // Tiny synthesized sound effects (no audio files needed).
 let ctx = null, master = null, noise = null;
+let volume = 1; // 0..1, set from the settings
 
 function ac() {
   if (!ctx) {
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
-      master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = 0.45 * volume; master.connect(ctx.destination);
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -44,6 +45,11 @@ function tone(type, f0, f1, dur, vol, delay = 0) {
 
 export const sfx = {
   unlock() { ac(); },
+  setVolume(v) {
+    volume = v;
+    if (master) master.gain.setTargetAtTime(0.45 * v, ctx.currentTime, 0.05);
+  },
+  get volume() { return volume; },
   punch(strength = 1) {
     noiseHit(0.12, 'lowpass', 900 + 600 * strength, 0.7 * Math.min(1.4, strength));
     tone('sine', 140, 45, 0.18, 0.6 * Math.min(1.4, strength));

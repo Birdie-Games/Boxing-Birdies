@@ -1,6 +1,6 @@
 // Service worker: saves every game file on the device so Boxing Birdies plays offline.
 // When you change any game file, bump VERSION so devices download the new copy.
-const VERSION = 'boxing-birdies-v1';
+const VERSION = 'boxing-birdies-v2';
 
 const FILES = [
   './',

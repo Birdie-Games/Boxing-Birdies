@@ -34,6 +34,7 @@
     <div class="bar-label small">Energy</div>
     <div class="bar"><div id="hudEnergy" class="fill energy"></div></div>
     <div class="row tiny"><span id="hudRecord">0-0 (0 KO)</span><span id="hudFeathers">🪶 0/20</span></div>
+    <div id="hudGoal" class="goal-line"></div>
   </div>
   <canvas id="minimap" width="170" height="170"></canvas>
   <div id="wingMeter" class="wing hidden"><span>🪽</span><div class="bar"><div id="wingFill" class="fill wingfill"></div></div></div>
@@ -47,6 +48,7 @@
     <div class="fh-name" id="fhPName">You</div>
     <div class="bar big"><div id="fhPHp" class="fill hp"></div></div>
     <div class="bar thin"><div id="fhPSt" class="fill st"></div></div>
+    <div class="super-row"><span>★</span><div class="bar thin"><div id="fhPSup" class="fill sup"></div></div><span id="fhSupLbl" class="sup-lbl"></span></div>
     <div class="kd" id="fhPKd"></div>
   </div>
   <div class="fh-mid"><div id="fhRound">R1</div><div id="fhTime">1:00</div></div>
@@ -56,7 +58,7 @@
     <div class="bar thin"><div id="fhOSt" class="fill st"></div></div>
     <div class="kd" id="fhOKd"></div>
   </div>
-  <div id="fhHint" class="hint">WASD move · J jab · K hook · L uppercut · Shift block · Space dodge · V camera</div>
+  <div id="fhHint" class="hint">WASD move · J jab · K hook · L uppercut · Shift block · Space dodge · Q super · V camera</div>
   <div id="getUp" class="getup hidden"><div>MASH J / K / L TO GET UP!</div><div class="bar"><div id="getUpFill" class="fill st"></div></div></div>
 </div>
 
@@ -94,14 +96,16 @@
 <div id="touch" class="hidden">
   <div id="joy"><div id="joyKnob"></div></div>
   <div id="tbtns">
-    <button data-code="KeyJ">J<small>jab</small></button>
-    <button data-code="KeyK">K<small>hook</small></button>
-    <button data-code="KeyL">L<small>upper</small></button>
-    <button data-code="ShiftLeft">⛨<small>block/run</small></button>
-    <button data-code="Space">⤒<small>jump/dodge</small></button>
-    <button data-code="KeyE">E<small>use</small></button>
-    <button data-code="KeyC" class="mini">C</button>
-    <button data-code="KeyV" class="mini">V<small>cam</small></button>
+    <button data-code="KeyJ" data-modes="fight training">J<small>jab</small></button>
+    <button data-code="KeyK" data-modes="fight training">K<small>hook</small></button>
+    <button data-code="KeyL" data-modes="fight training">L<small>upper</small></button>
+    <button data-code="KeyQ" data-modes="fight" class="super">★<small>super</small></button>
+    <button data-code="ShiftLeft" data-modes="world fight training">⛨<small class="m-world">run</small><small class="m-fight m-training">block</small></button>
+    <button data-code="Space" data-modes="world fight training drive">⤒<small class="m-world">jump/fly</small><small class="m-fight m-training">dodge</small><small class="m-drive">brake</small></button>
+    <button data-code="KeyE" data-modes="world drive">E<small class="m-world">use</small><small class="m-drive">get out</small></button>
+    <button data-code="KeyF" data-modes="drive">📯<small>horn</small></button>
+    <button data-code="KeyC" data-modes="world drive" class="mini">C<small>career</small></button>
+    <button data-code="KeyV" data-modes="fight" class="mini">V<small>cam</small></button>
   </div>
 </div>
 
