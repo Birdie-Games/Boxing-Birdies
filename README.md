@@ -4,11 +4,15 @@
 
 A 3D open-world boxing career game starring birds, built with [Three.js](https://threejs.org/). Pick one of three real birds, Lightning, Cookie or Abbas, and fight your way from unranked to Undisputed Featherweight Champion of **Featherton**.
 
-There's no build step and there are no asset files: every bird, texture, building and sound is generated in code.
+There's no build step: every bird, texture, building and sound is generated in code. Three.js and the two fonts are stored in `vendor/`, so the game needs no internet connection.
 
 ## Play
 
 **Play online:** https://abbas-is-tuff.github.io/Boxing-Birdies/
+
+### Offline
+
+Open the game once with a connection and it saves itself on your device (you'll see "Saved for offline play"). After that it starts and plays with no internet, including from a home-screen icon. Updates download in the background the next time you're online.
 
 To run it yourself, serve the folder with any static web server (ES modules don't load from `file://`):
 
@@ -101,4 +105,7 @@ src/ui.js        HUD, fight HUD, modals, minimap
 src/input.js     keyboard, mouse and touch input
 src/audio.js     synthesized sound effects
 src/particles.js feather particles
+sw.js            service worker that saves the game for offline play
+vendor/          Three.js r160 and the Bungee/Nunito fonts, stored locally
+tools/           check-offline.mjs, run before each deploy
 ```

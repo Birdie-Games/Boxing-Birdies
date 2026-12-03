@@ -1046,4 +1046,15 @@ function frame() {
 
 buildTitle();
 frame();
+
+// Offline play: a service worker saves the game on this device after the first visit.
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const firstInstall = !navigator.serviceWorker.controller;
+  if (firstInstall) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      ui.toast('Saved for offline play: Boxing Birdies now works without internet.', '#4ade80', 6000);
+    }, { once: true });
+  }
+  navigator.serviceWorker.register('./sw.js').catch(() => { /* not allowed here (for example inside an embedded preview) */ });
+}
 window.__game = { G, world, scene, camera, ui, renderer, vehicles };
