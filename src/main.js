@@ -13,6 +13,7 @@ import { UI } from './ui.js';
 import { Input } from './input.js';
 import { sfx } from './audio.js';
 import { Particles } from './particles.js';
+import { VR } from './vr.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -21,7 +22,8 @@ const TIME_SCALE = 1; // game minutes per real second
 // ---------- settings ----------
 const SETTINGS_KEY = 'boxing-birdies-settings';
 const settings = (() => {
-  const base = { quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches) ? 'low' : 'high', cam: 'shoulder', volume: 1, qualityChosen: false };
+  const isQuest = /OculusBrowser|Quest|Pacific/i.test(navigator.userAgent);
+  const base = { quality: (isQuest || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) ? 'low' : 'high', cam: 'shoulder', volume: 1, qualityChosen: false };
   try { Object.assign(base, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { /* ignore */ }
   const q = new URLSearchParams(location.search).get('q');
   if (q === 'low' || q === 'high') base.quality = q;
@@ -36,6 +38,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.xr.enabled = true;
 renderer.toneMappingExposure = 0.65;
 document.getElementById('game').appendChild(renderer.domElement);
 
@@ -66,6 +69,23 @@ addEventListener('resize', () => {
 sfx.setVolume(settings.volume);
 const ui = new UI();
 const input = new Input(renderer.domElement);
+const vr = new VR({ renderer, scene, camera, input, ui });
+vr.onSupported = (ok) => { if (ok && G.renderTitle && G.mode === 'title') G.renderTitle(); };
+vr.onStart = () => {
+  // Lighter rendering and a fixed ringside camera for comfort in the headset.
+  world.sun.castShadow = false; world.arenaSpot.castShadow = false;
+  if (G.fight) G.fight.camMode = 'ringside';
+  G.cam.pitch = 0.3;
+  ui.toast('VR on. Y = menu, B = use, A = jump/fly. In fights, punch for real!', '#93c5fd', 6000);
+};
+vr.onEnd = () => {
+  world.sun.castShadow = true; world.arenaSpot.castShadow = settings.quality === 'high';
+  if (G.fight) G.fight.camMode = settings.cam;
+};
+function enterVR() {
+  sfx.unlock();
+  vr.enter().catch((err) => ui.toast(`Couldn't start VR: ${err.message}`, '#ef4444', 6000));
+}
 input.onTouchEnabled = () => { if (G.mode !== 'title') ui.el.touch.classList.remove('hidden'); };
 const world = new World(scene, renderer, settings.quality);
 const particles = new Particles(scene);
@@ -109,6 +129,7 @@ function buildTitle() {
       <div class="buttons">
         ${saved ? `<button id="contBtn">Continue · ${saved.name}, Day ${saved.day} (${saved.rankLabel})</button>` : ''}
         <button id="newBtn" class="${saved ? 'secondary' : ''}">New career as ${b.name}</button>
+        ${vr.supported && !vr.active ? '<button id="vrBtn" class="secondary">🥽 Play in VR</button>' : ''}
       </div>
       <p class="muted" style="font-size:12px;margin:8px 0 0">The other two birds work your corner and spar with you.</p>`;
     menu.querySelectorAll('.bird-card').forEach((el) => el.onclick = () => { preview.sel = +el.dataset.i; sfx.unlock(); callOf(MY_BIRDS[preview.sel].species); render(); });
@@ -120,7 +141,10 @@ function buildTitle() {
       else go();
     };
     if (saved) document.getElementById('contBtn').onclick = () => { sfx.unlock(); startGame(saved, false); };
+    const vb = document.getElementById('vrBtn');
+    if (vb) vb.onclick = enterVR;
   };
+  G.renderTitle = render;
   render();
   buildPreview();
 }
@@ -236,9 +260,18 @@ function updatePlayer(dt) {
   if (dir.lengthSq() > 0.01) pl.yaw = lerpAngle(pl.yaw, Math.atan2(dir.x, dir.z), dt * (pl.onGround ? 12 : 5));
 
   // Flight: jump, flap (costs wing stamina) and glide.
-  if (input.wasPressed('Space')) {
-    if (pl.onGround) { pl.vel.y = 9; pl.onGround = false; sfx.flap(); }
-    else if (pl.flight >= D.flapCost) {
+  // Space is remembered for a moment, so a tap just before landing still jumps.
+  if (input.wasPressed('Space')) pl.spaceBuf = 0.15;
+  pl.spaceBuf = (pl.spaceBuf || 0) - dt;
+  pl.flapCd = (pl.flapCd || 0) - dt;
+  if (pl.spaceBuf > 0) {
+    if (pl.onGround) { pl.vel.y = 9; pl.onGround = false; pl.spaceBuf = 0; pl.flapCd = 0.2; sfx.flap(); }
+    else if (pl.flapCd > 0) { /* still finishing the last flap: keep the tap for a moment */ }
+    else if (pl.flight < D.flapCost) {
+      pl.spaceBuf = 0;
+      if ((pl.emptyWarn || 0) < c.time) { pl.emptyWarn = c.time + 2; ui.wingEmpty(); sfx.bad(); }
+    } else {
+      pl.spaceBuf = 0; pl.flapCd = 0.18;
       pl.vel.y = Math.max(pl.vel.y, 0) + 7.5; pl.vel.y = Math.min(pl.vel.y, 10);
       pl.flight -= D.flapCost; pl.flapT = 0.35; sfx.flap();
       if (Math.random() < 0.25) callOf(c.bird.species);
@@ -599,6 +632,7 @@ function settingsPanel() {
     <p><b>Graphics</b></p>
     <div class="diff" id="gfx"><button data-q="high" class="${settings.quality === 'high' ? 'sel' : ''}">High</button><button data-q="low" class="${settings.quality === 'low' ? 'sel' : ''}">Low (faster)</button></div>
     <p class="diff-desc">Low turns off glow effects and lowers resolution now. Grass, trees and bird counts change the next time the game loads.</p>
+    ${vr.supported ? `<p><b>Virtual reality</b></p><div class="diff"><button id="vrSet">${vr.active ? 'Leave VR' : '🥽 Play in VR'}</button></div>` : ''}
     <p><b>Sound</b></p>
     <div class="diff" id="vol">${[[0, 'Off'], [0.5, 'Quiet'], [1, 'Full']].map(([v, l]) => `<button data-v="${v}" class="${settings.volume === v ? 'sel' : ''}">${l}</button>`).join('')}</div>
     <p><b>Fight camera</b></p>
@@ -610,6 +644,8 @@ function settingsPanel() {
     body.querySelector('#sdesc').textContent = c.D.desc;
     ui.toast(`Difficulty: ${c.D.label}`);
   });
+  const vs = body.querySelector('#vrSet');
+  if (vs) vs.onclick = () => { ui.closeModal(); if (vr.active) vr.exit(); else enterVR(); };
   body.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => {
     settings.volume = +b.dataset.v; saveSettings(); sfx.setVolume(settings.volume);
     body.querySelectorAll('[data-v]').forEach((x) => x.classList.toggle('sel', x === b));
@@ -630,6 +666,7 @@ function helpPanel() {
     <p><b>Exploring</b><br><kbd>W A S D</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump; tap again in the air to flap, hold to glide (uses the wing meter) · drag mouse / <kbd>Q</kbd> <kbd>R</kbd> to turn camera · wheel zoom · <kbd>E</kbd> interact · <kbd>C</kbd> career, goals & settings · <kbd>M</kbd> mute</p>
     <p><b>Driving</b><br>Walk up to a parked car and press <kbd>E</kbd>. <kbd>W</kbd>/<kbd>S</kbd> gas and brake/reverse · <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>F</kbd> horn · <kbd>E</kbd> get out. Your red sports car is parked next to your nest.</p>
     <p><b>Fighting</b><br><kbd>W A S D</kbd> move & circle · <kbd>J</kbd> / left-click jab · <kbd>K</kbd> / right-click hook · <kbd>L</kbd> uppercut · hold <kbd>Shift</kbd> block · <kbd>Space</kbd> dodge (+ direction) · <kbd>Q</kbd> signature move when the ★ meter is full · <kbd>V</kbd> switch camera. Knocked down? Mash <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> to get up!</p>
+    <p><b>VR (Meta Quest)</b><br>Open the game in the Quest browser and choose Play in VR. Left stick move · right stick turn · A jump/fly/dodge · B use · Y menu · X signature move · left trigger jab · right trigger hook · right grip uppercut · left grip block/run. In fights you can also throw real punches. Point and pull a trigger to use menus.</p>
     <p><b>Career</b><br>Train at the gym, spar with your corner team, eat at Seed & Feed and sleep at your nest. Climb the Coliseum rankings, win street fights for cash, and become champion.</p>`,
     [{ label: 'Got it' }]);
 }
@@ -678,12 +715,13 @@ function beginFight({ opp, oppBird, center, bounds, rounds, roundTime, kind, npc
   G.player.vel.set(0, 0, 0);
   const team = G.team.filter((t) => t !== sparWith);
   G.fight = new Fight({
-    scene, world, ui, particles, camera, center, bounds, rounds, roundTime, kind, D: c.D, team, camMode: settings.cam,
+    scene, world, ui, particles, camera, center, bounds, rounds, roundTime, kind, D: c.D, team, camMode: vr.active ? 'ringside' : settings.cam,
     playerBird: G.player.bird, playerStats: { ...c.stats }, playerName: c.name, playerEff: eff,
     oppBird, opp, playerSuper: SUPERS[c.birdId], introText: kind === 'arena' ? 'ROUND 1' : kind === 'spar' ? 'SPARRING!' : 'STREET FIGHT!',
     onEnd: (res) => endFight(res, { opp, oppBird, kind, npc, sparWith }),
   });
-  G.fight.onCamMode = (m) => { settings.cam = m; saveSettings(); };
+  G.fight.onCamMode = (m) => { if (!vr.active) { settings.cam = m; saveSettings(); } };
+  G.fight.onHit = (byPlayer, dmg) => { if (vr.active) vr.pulse(byPlayer ? Math.min(1, 0.3 + dmg / 30) : 0.9, byPlayer ? 50 : 120); };
   if (kind === 'arena') { world.arenaSpot.intensity = 220; sfx.cheer(0.5); }
 }
 
@@ -736,7 +774,8 @@ function streetSetup(center) {
   chalk = new THREE.Mesh(new THREE.RingGeometry(5, 5.25, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }));
   chalk.rotation.x = -Math.PI / 2; chalk.position.copy(center).add(new THREE.Vector3(0, 0.05, 0));
   scene.add(chalk);
-  placeTeam([{ x: center.x + 6, y: 0.02, z: center.z + 2 }, { x: center.x + 6.2, y: 0.02, z: center.z - 0.5 }], center);
+  // Team stands on the far side from the side-on cameras, so they never block the view.
+  placeTeam([{ x: center.x - 6, y: 0.02, z: center.z + 2 }, { x: center.x - 6.2, y: 0.02, z: center.z - 0.5 }], center);
 }
 
 function startStreetFight(npc) {
@@ -1027,7 +1066,7 @@ function wardrobeDialog(atShop) {
 // ---------- title camera ----------
 function updateTitle(dt) {
   G.titleT += dt;
-  const a = Math.sin(G.titleT * 0.15) * 0.35;
+  const a = vr.active ? 0 : Math.sin(G.titleT * 0.15) * 0.35;
   const wide = camera.aspect > 1.25;
   camera.position.set(Math.sin(a) * 7.5 + (wide ? 2.4 : 0), 2.3, 18 + Math.cos(a) * 7.5);
   camera.lookAt(wide ? 2.6 : 0, wide ? 1.4 : 0.6, 18);
@@ -1054,7 +1093,7 @@ function updateTitle(dt) {
 // If the game runs slowly on High while exploring, switch to Low once (unless you picked High yourself).
 const perf = { start: 0, frames: 0, done: false };
 function watchPerformance() {
-  if (perf.done || G.mode !== 'world' || ui.modalOpen || settings.quality !== 'high' || settings.qualityChosen) { perf.start = 0; perf.frames = 0; return; }
+  if (perf.done || vr.active || G.mode !== 'world' || ui.modalOpen || settings.quality !== 'high' || settings.qualityChosen) { perf.start = 0; perf.frames = 0; return; }
   const now = performance.now();
   if (!perf.start) { perf.start = now; perf.frames = 0; return; }
   perf.frames++;
@@ -1071,8 +1110,8 @@ function watchPerformance() {
 // ---------- main loop ----------
 const clock = new THREE.Clock();
 function frame() {
-  requestAnimationFrame(frame);
   const dt = Math.min(0.05, clock.getDelta());
+  if (vr.active) vr.pollInput(dt, { mode: G.mode, menuOpen: ui.modalOpen || G.mode === 'title', onSnapTurn: (d) => { G.cam.yaw += d * Math.PI / 6; vr.snapNext = true; } });
   watchPerformance();
   if (ui.modalOpen && input.wasPressed('Escape')) { ui.closeModal(); input.pressed.clear(); }
   if (document.body.dataset.mode !== G.mode) document.body.dataset.mode = G.mode;
@@ -1108,12 +1147,16 @@ function frame() {
   }
   renderer.toneMappingExposure = 0.62 + (world.night || 0) * 0.45;
   particles.update(dt);
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  if (vr.active) {
+    vr.place(dt, { snapYaw: vr.snapNext }); vr.snapNext = false;
+    vr.updatePanels(dt, G, world);
+    vr.render();
+  } else if (composer) composer.render(); else renderer.render(scene, camera);
   input.endFrame();
 }
 
 buildTitle();
-frame();
+renderer.setAnimationLoop(frame);
 
 // Offline play: a service worker saves the game on this device after the first visit.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -1125,4 +1168,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   }
   navigator.serviceWorker.register('./sw.js').catch(() => { /* not allowed here (for example inside an embedded preview) */ });
 }
-window.__game = { G, world, scene, camera, ui, renderer, vehicles };
+window.__game = { G, world, scene, camera, ui, renderer, vehicles, vr };
