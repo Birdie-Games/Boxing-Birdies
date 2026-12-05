@@ -187,3 +187,9 @@ body[data-mode="world"] #tbtns small.m-world, body[data-mode="fight"] #tbtns sma
 body[data-mode="training"] #tbtns small.m-training, body[data-mode="drive"] #tbtns small.m-drive { display: block; }
 #tbtns button.super { background: linear-gradient(135deg, #fde047, #f59e0b); }
 body[data-mode="training"] #joy { display: none; }
+/* Touch controls: no browser gestures, selection or callouts on the buttons */
+#touch, #joy, #tbtns, #tbtns button { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#tbtns button:active { transform: none; }
+#tbtns button.held { filter: brightness(1.25); transform: scale(0.94); }
+.wing.empty { animation: wingshake .35s; border-color: #ef4444; }
+@keyframes wingshake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }

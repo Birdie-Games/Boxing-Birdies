@@ -175,7 +175,7 @@ export class Fight {
     const right = V2(-f.y, f.x);
     const ax = input.axis();
     let move;
-    if (this.camMode === 'tv') {
+    if (this.camMode === 'tv' || this.camMode === 'ringside') {
       // Screen-relative movement for the side-on camera (it looks along -x)
       move = V2(-ax.y, -ax.x);
     } else move = f.clone().multiplyScalar(ax.y).add(right.clone().multiplyScalar(ax.x));
@@ -185,7 +185,15 @@ export class Fight {
     if (input.wasPressed('KeyJ', 'Mouse0', 'KeyU')) p.startPunch('jab');
     else if (input.wasPressed('KeyK', 'Mouse2', 'KeyI')) p.startPunch('hook');
     else if (input.wasPressed('KeyL', 'Mouse1', 'KeyO')) p.startPunch('upper');
-    if (input.wasPressed('Space') && p.canAct() && p.st >= 8) {
+    // A dodge pressed mid-punch is remembered briefly and happens as soon as you can move.
+    if (input.wasPressed('Space')) p.dodgeBuf = 0.3;
+    p.dodgeBuf = (p.dodgeBuf || 0) - dt;
+    if (p.dodgeBuf > 0 && p.canAct() && p.st < 8) {
+      p.dodgeBuf = 0;
+      if ((p.tiredWarn || 0) <= this.stateT || this.stateT < (p.tiredWarn || 0) - 5) { p.tiredWarn = this.stateT + 1.5; this.ui.callout('Too tired to dodge!', '#fca5a5'); }
+    }
+    if (p.dodgeBuf > 0 && p.canAct() && p.st >= 8) {
+      p.dodgeBuf = 0;
       p.st -= 8; p.dodgeT = 0.22; p.invuln = 0.26;
       if (move.lengthSq() > 0.05) p.dodgeDir.copy(move).normalize();
       else p.dodgeDir.copy(f).multiplyScalar(-1);
@@ -370,6 +378,7 @@ export class Fight {
       if (was < 100 && att.meter >= 100 && this.playerSuper) { this.ui.callout('SUPER READY! Press Q', '#fde047'); sfx.good(); }
     }
     if (def.isPlayer) def.meter = Math.min(100, def.meter + dmg * 1.0);
+    this.onHit && this.onHit(att.isPlayer, dmg);
     if (att.isPlayer && att.superOn) { this.superLanded = true; this.particles.burst(hitPos, 0xffd23f, 10, 6); }
     if (def.superOn) {
       // Super armor: the signature move can't be interrupted.
@@ -683,9 +692,11 @@ export class Fight {
 
   updateCamera(cam, dt) {
     const P = this.p.bird.root.position, O = this.o.bird.root.position;
-    if (this.camMode === 'tv') {
+    if (this.camMode === 'tv' || this.camMode === 'ringside') {
+      // 'ringside' is the closer, lower seat used in VR
+      const near = this.camMode === 'ringside';
       const mid = P.clone().lerp(O, 0.5);
-      const desired = new THREE.Vector3(this.center.x + 9.5, this.center.y + 3.8, this.center.z + (mid.z - this.center.z) * 0.5);
+      const desired = new THREE.Vector3(this.center.x + (near ? 6.8 : 9.5), this.center.y + (near ? 2.9 : 3.8), this.center.z + (mid.z - this.center.z) * 0.5);
       cam.position.lerp(desired, 1 - Math.exp(-4 * dt));
       this.look.lerp(mid.add(new THREE.Vector3(0, 1.3, 0)), 1 - Math.exp(-6 * dt));
     } else {

@@ -37,6 +37,25 @@ Pick one to box. The other two are your **corner team**: they live in the yard b
 - **Drive**: walk up to any parked car and press **E**. Your red sports car is parked next to your nest, and there are more at the gym, Seed & Feed and the Coliseum lot. Townsbirds hop out of your way (and tell you about it).
 - **More birds**: 33 species in all, including penguins, peacocks, puffins, kingfishers, woodpeckers, swans, Canada geese (flying in V formation), hummingbirds, canaries and blue-and-gold macaws. Many townsbirds wear caps, beanies, cowboy hats, top hats and shades.
 
+## VR (Meta Quest 3)
+
+Open the game in the Meta Quest browser and choose **🥽 Play in VR** on the title screen (or under **C → Settings**). Featherton appears at half scale, like a living diorama, and fights are watched from a ringside seat.
+
+| Quest controllers | |
+|---|---|
+| Left stick | Move / steer |
+| Right stick | Turn (in steps); page through long menus |
+| A | Jump, flap (fly), dodge, handbrake |
+| B | Use / talk / get in and out of cars |
+| Y | Menu (career, goals, settings) |
+| X | Signature move |
+| Left trigger / right trigger | Jab / hook (or point and click in menus) |
+| Right grip | Uppercut |
+| Left grip | Block / run |
+| Real punches | Swing forward to jab or hook, swing up to uppercut |
+
+Menus and the HUD float in front of you; point a controller at a button and pull the trigger. Controllers buzz when punches land. On Quest, the game starts on the faster graphics setting.
+
 ## Signature moves
 
 Land punches (or block them) to fill the ★ super meter, then press **Q** (or the ★ button on touch screens):

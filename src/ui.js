@@ -78,6 +78,12 @@ export class UI {
     if (show) this.el.wingFill.style.width = Math.max(0, Math.min(100, v)) + '%';
   }
 
+  wingEmpty() {
+    const w = this.el.wing;
+    w.classList.remove('empty'); void w.offsetWidth; w.classList.add('empty');
+    this.callout('Wings tired! Land to rest them', '#fca5a5');
+  }
+
   speech(name, text, sec = 3) {
     const s = this.el.speech;
     s.innerHTML = `<b>${name}:</b> ${text}`;

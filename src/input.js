@@ -71,19 +71,41 @@ export class Input {
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
       this.joy.x = dx / max; this.joy.y = -dy / max;
     };
-    joy.addEventListener('pointerdown', (e) => { jid = e.pointerId; joy.setPointerCapture(jid); setJoy(e.clientX, e.clientY); });
+    // Stop the browser treating fast taps as zoom/long-press gestures, which swallows them for a moment.
+    const noGesture = (el) => {
+      el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      el.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+      el.addEventListener('dblclick', (e) => e.preventDefault());
+    };
+    noGesture(joy);
+    joy.addEventListener('pointerdown', (e) => { e.preventDefault(); jid = e.pointerId; joy.setPointerCapture(jid); setJoy(e.clientX, e.clientY); });
     joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) setJoy(e.clientX, e.clientY); });
     const endJoy = (e) => { if (e.pointerId !== jid) return; jid = null; knob.style.transform = ''; this.joy.x = this.joy.y = 0; };
     joy.addEventListener('pointerup', endJoy);
     joy.addEventListener('pointercancel', endJoy);
 
+    joy.addEventListener('lostpointercapture', endJoy);
+
     for (const b of document.querySelectorAll('#tbtns button')) {
       const code = b.dataset.code;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.pressed.add(code); this.down.add(code); });
-      const up = () => this.down.delete(code);
+      const fingers = new Set();
+      noGesture(b);
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        fingers.add(e.pointerId);
+        // Keep the press while the finger wobbles off the edge of the button.
+        try { b.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        this.pressed.add(code); this.down.add(code);
+        b.classList.add('held');
+      });
+      const up = (e) => {
+        fingers.delete(e.pointerId);
+        if (!fingers.size) { this.down.delete(code); b.classList.remove('held'); }
+      };
       b.addEventListener('pointerup', up);
-      b.addEventListener('pointerleave', up);
       b.addEventListener('pointercancel', up);
+      b.addEventListener('lostpointercapture', up);
     }
   }
 
