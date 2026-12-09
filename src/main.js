@@ -1184,7 +1184,7 @@ const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
   if (vr.active) {
-    vr.pollInput(dt, { mode: G.mode, menuOpen: ui.modalOpen || G.mode === 'title', onSnapTurn: (d) => {
+    vr.pollInput(dt, { mode: G.mode, menuOpen: ui.modalOpen || G.mode === 'title', hasPrompt: !document.getElementById('prompt').classList.contains('hidden'), onSnapTurn: (d) => {
       if (vrFirstPerson()) { if (G.mode === 'fight') vr.fightYaw += d * Math.PI / 6; else vr.fpYaw += d * Math.PI / 6; } else G.cam.yaw += d * Math.PI / 6;
       vr.snapNext = true;
     } });

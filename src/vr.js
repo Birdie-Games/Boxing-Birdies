@@ -56,7 +56,7 @@ export class VR {
 
   async enter() {
     if (!navigator.xr) throw new Error('This browser has no WebXR.');
-    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
     this.renderer.xr.setReferenceSpaceType('local-floor');
     this.renderer.xr.setFramebufferScaleFactor(0.9);
     await this.renderer.xr.setSession(session);
@@ -78,8 +78,11 @@ export class VR {
       const ray = xr.getController(i);
       const grip = xr.getControllerGrip(i);
       const hand = { ray, grip, handedness: null, gamepad: null, prev: new THREE.Vector3(), vel: new THREE.Vector3(), cd: 0, seen: false };
-      ray.addEventListener('connected', (e) => { hand.handedness = e.data.handedness; hand.gamepad = e.data.gamepad; hand.seen = false; });
-      ray.addEventListener('disconnected', () => { hand.gamepad = null; hand.handedness = null; });
+      ray.addEventListener('connected', (e) => { hand.handedness = e.data.handedness; hand.gamepad = e.data.gamepad; hand.isHand = !!e.data.hand; hand.seen = false; });
+      ray.addEventListener('disconnected', () => { hand.gamepad = null; hand.handedness = null; hand.pinch = false; });
+      // 'select' is a trigger pull on controllers and a pinch with bare hands: it clicks menus.
+      ray.addEventListener('selectstart', () => { if (this.menu.mesh.visible) this.clickMenu(hand); else hand.pinch = true; });
+      ray.addEventListener('selectend', () => { hand.pinch = false; });
       // a little boxing glove in each hand
       const glove = new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 14), gloveMat);
       glove.scale.set(1, 0.9, 1.3); glove.position.z = -0.02;
@@ -116,13 +119,30 @@ export class VR {
   }
 
   // Read controllers and feed the game's input. Call at the start of each frame.
-  pollInput(dt, { mode, menuOpen, onSnapTurn }) {
+  get usingHands() { return this.hands.some((h) => h.handedness && h.isHand); }
+
+  pollInput(dt, { mode, menuOpen, onSnapTurn, hasPrompt = false }) {
     this.input.joy.x = 0; this.input.joy.y = 0;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion); fwd.y = 0; fwd.normalize();
     for (const h of this.hands) {
-      const gp = h.gamepad;
-      if (!gp || !h.handedness || h.handedness === 'none') continue;
+      if (!h.handedness || h.handedness === 'none') continue;
       const side = h.handedness;
+      const gp = h.isHand ? null : h.gamepad; // Quest hands report a gamepad too, but it only has the pinch
+      h.laser.visible = menuOpen;
+      // Track hand speed (controllers and bare hands) for real punches.
+      const p = h.grip.position;
+      if (h.seen && dt > 0) h.vel.lerp(p.clone().sub(h.prev).divideScalar(dt), 0.5);
+      h.prev.copy(p); h.seen = true;
+      if (!gp) {
+        // Bare hands (no sticks or buttons): pinch left hand to walk forward, pinch right hand to use/talk (or jump).
+        if (!menuOpen) {
+          if (side === 'left' && h.pinch) this.input.joy.y = 1;
+          if (side === 'right' && h.pinch && !h.pinchUsed) { h.pinchUsed = true; this.input.pressed.add(hasPrompt ? 'KeyE' : 'Space'); }
+        }
+        if (!h.pinch) h.pinchUsed = false;
+      }
+      this.handPunch(h, side, dt, fwd, mode, menuOpen);
+      if (!gp) continue;
       const ax = gp.axes.length >= 4 ? [gp.axes[2], gp.axes[3]] : [gp.axes[0] || 0, gp.axes[1] || 0];
       const dead = (v) => (Math.abs(v) < 0.15 ? 0 : v);
       if (side === 'left') { this.input.joy.x = dead(ax[0]); this.input.joy.y = -dead(ax[1]); }
@@ -139,25 +159,23 @@ export class VR {
         const on = !!(b && b.pressed);
         const key = side + idx;
         // With a menu up, the triggers point-and-click instead of punching.
-        if (menuOpen && idx === '0') { if (on && !h[key]) this.clickMenu(h); h[key] = on; continue; }
+        if (menuOpen && idx === '0') { h[key] = on; continue; } // menu clicks come from the 'selectstart' event
         if (on && !h[key]) this.press(code);
         if (!on && h[key]) this.release(code);
         h[key] = on;
       }
-      // Real punches: a fast forward swing jabs (left) or hooks (right); a fast upward swing is an uppercut.
-      h.cd -= dt;
-      const p = h.grip.position;
-      if (h.seen && dt > 0) h.vel.lerp(p.clone().sub(h.prev).divideScalar(dt), 0.5);
-      h.prev.copy(p); h.seen = true;
-      if (!menuOpen && !this.contactPunches && (mode === 'fight' || mode === 'training') && h.cd <= 0) {
-        const forward = h.vel.dot(fwd), up = h.vel.y, speed = h.vel.length();
-        let code = null;
-        if (speed > 2.0 && up > 1.7 && up > forward) code = 'KeyL';
-        else if (speed > 2.0 && forward > 1.5) code = side === 'left' ? 'KeyJ' : 'KeyK';
-        if (code) { h.cd = 0.35; this.input.pressed.add(code); }
-      }
-      h.laser.visible = menuOpen;
     }
+  }
+
+  // Real punches: a fast forward swing jabs (left) or hooks (right); a fast upward swing is an uppercut.
+  handPunch(h, side, dt, fwd, mode, menuOpen) {
+    h.cd -= dt;
+    if (menuOpen || this.contactPunches || !(mode === 'fight' || mode === 'training') || h.cd > 0) return;
+    const forward = h.vel.dot(fwd), up = h.vel.y, speed = h.vel.length();
+    let code = null;
+    if (speed > 2.0 && up > 1.7 && up > forward) code = 'KeyL';
+    else if (speed > 2.0 && forward > 1.5) code = side === 'left' ? 'KeyJ' : 'KeyK';
+    if (code) { h.cd = 0.35; this.input.pressed.add(code); }
   }
 
   // Move the headset rig to wherever the game put its camera.
@@ -220,7 +238,7 @@ export class VR {
   guardUp() {
     let n = 0;
     for (const h of this.hands) {
-      if (!h.gamepad) continue;
+      if (!h.handedness) continue;
       const d = h.grip.position.clone().sub(this.cam.position);
       if (d.length() < 0.32 && d.y > -0.25) n++;
     }
@@ -310,7 +328,7 @@ export class VR {
       ctx.textBaseline = 'top';
     }
     ctx.fillStyle = '#d8cdb8'; ctx.font = '600 24px Nunito, sans-serif';
-    ctx.fillText(`Point and pull the trigger to choose${pages > 1 ? `  ·  page ${this.menuPage + 1}/${pages} (right stick up/down)` : ''}`, 50, H - 56);
+    ctx.fillText(`Point and pull the trigger (or pinch) to choose${pages > 1 ? `  ·  page ${this.menuPage + 1}/${pages} (right stick up/down)` : ''}`, 50, H - 56);
     tex.needsUpdate = true;
   }
 
@@ -318,7 +336,7 @@ export class VR {
     this.hoverRow = null;
     if (!this.menu.mesh.visible) return;
     for (const h of this.hands) {
-      if (!h.gamepad) continue;
+      if (!h.handedness) continue;
       const m = h.ray.matrixWorld;
       this.raycaster.ray.origin.setFromMatrixPosition(m);
       this.raycaster.ray.direction.set(0, 0, -1).transformDirection(m);
@@ -389,7 +407,7 @@ export class VR {
     if (toasts && toasts.lastChild) text(fit(ctx, toasts.lastChild.textContent, W - 80), W / 2, 400, 26, '#4ade80', 'Nunito', '800', 'center');
     const an = document.getElementById('announce');
     if (an && an.classList.contains('show')) text(an.textContent, W / 2, 210, 70, an.classList.contains('red') ? '#ff4d4d' : '#ffb703', 'Bungee', '400', 'center');
-    if (!G.fight && G.mode !== 'title') text('Y menu · B use · A jump/fly · L grip run · right stick turn', W / 2, H - 50, 22, '#d8cdb8', 'Nunito', '700', 'center');
+    if (!G.fight && G.mode !== 'title') text(this.usingHands ? 'Hands: pinch left to walk · pinch right to use · pinch to click menus' : 'Y menu · B use · A jump/fly · L grip run · right stick turn', W / 2, H - 50, 22, '#d8cdb8', 'Nunito', '700', 'center');
     tex.needsUpdate = true;
   }
 

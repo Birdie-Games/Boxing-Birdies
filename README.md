@@ -58,7 +58,16 @@ Open the game in the Meta Quest browser and choose **🥽 Play in VR** on the ti
 | Left grip | Block / run |
 | Real punches | Hit the opponent with your glove (first person), or swing forward/up (diorama) |
 
-Menus and the HUD float in front of you; point a controller at a button and pull the trigger. Controllers buzz when punches land. On Quest, the game starts on the faster graphics setting.
+**No controllers? Use your hands.** With Quest hand tracking, a laser comes out of each hand when a menu is open:
+
+| Hand tracking | |
+|---|---|
+| Point + pinch (thumb to finger) | Click a menu button |
+| Pinch and hold, left hand | Walk forward where you look |
+| Pinch, right hand | Use / talk (or jump/fly when nothing is nearby) |
+| Punch for real | Hit the opponent with your fist; raise both hands to your face to block |
+
+Menus and the HUD float in front of you; point a controller at a button and pull the trigger (or pinch). Controllers buzz when punches land. On Quest, the game starts on the faster graphics setting.
 
 ## Signature moves
 
