@@ -202,6 +202,22 @@ export class Fight {
     return move.multiplyScalar(p.moveSpeed);
   }
 
+  // First-person VR: your real glove touched the opponent. Land the punch right away.
+  vrPunch(type, mult = 1) {
+    const p = this.p;
+    if (this.state !== 'fight' || p.down || p.stun > 0 || p.dodgeT > 0 || p.superOn) return false;
+    const P = PUNCHES[type];
+    p.st = Math.max(0, p.st - P.cost * 0.7);
+    p.thrown++; (p.byType[type] || (p.byType[type] = [0, 0]))[0]++;
+    p.blocking = false;
+    p.action = { type, P, phase: 'active', t: 0, dur: P.active };
+    p.vrMult = mult;
+    this.resolveHit(p, this.o, true);
+    p.vrMult = 1;
+    p.action = { type, P, phase: 'rec', t: 0, dur: 0.12 };
+    return true;
+  }
+
   activateSuper(f, other) {
     const S = this.playerSuper;
     f.meter = 0; f.superOn = true; f.superQ = [...S.seq];
@@ -334,10 +350,10 @@ export class Fight {
     }
   }
 
-  resolveHit(att, def) {
+  resolveHit(att, def, contact = false) {
     const P = att.action.P;
     const d = att.pos.distanceTo(def.pos);
-    if (def.down || d > P.reach) { sfx.whiff(); return; }
+    if (def.down || (!contact && d > P.reach)) { sfx.whiff(); return; }
     if (def.invuln > 0) {
       sfx.whiff();
       this.ui.callout(def.isPlayer ? 'Slipped it!' : 'Dodged!', '#93c5fd');
@@ -348,6 +364,7 @@ export class Fight {
     let dmg = P.dmg * (0.55 + att.s.power / 75) * (1 - def.s.defense / 220) * stamF * att.eff;
     dmg *= att.isPlayer ? this.D.dealt : this.D.taken;
     if (att.superOn) dmg *= 1.3;
+    dmg *= att.vrMult || 1;
     const hitPos = def.bird.root.position.clone().add(new THREE.Vector3(0, 1.8, 0));
 
     if (def.blocking) {

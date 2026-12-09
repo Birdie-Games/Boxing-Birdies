@@ -9,7 +9,8 @@ import * as THREE from 'three';
 // are turned into the same key presses the game already understands, and the
 // HTML HUD/menus (which a headset can't show) are redrawn onto floating panels.
 // ---------------------------------------------------------------------------
-const WORLD_SCALE = 2;   // 1 m of real movement = 2 game units
+const WORLD_SCALE = 2;   // diorama view: 1 m of real movement = 2 game units
+export const FP_SCALE = 1.2; // first person: your eyes end up at a bird's head height
 const EYE = 1.6;         // typical standing eye height in metres
 
 // Controller layout (xr-standard gamepad): 0 trigger, 1 grip, 4 A/X, 5 B/Y
@@ -27,6 +28,15 @@ export class VR {
     this.dolly.scale.setScalar(WORLD_SCALE);
     this.cam = new THREE.PerspectiveCamera(70, 1, 0.05, 700);
     this.dolly.add(this.cam);
+    this.scale = WORLD_SCALE;
+    this.anchor = new THREE.Vector2();
+    // Panels live on a rig that lazily follows where you look.
+    this.panelRig = new THREE.Group();
+    this.dolly.add(this.panelRig);
+    // Red flash around your head when you take a punch
+    this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff0000, transparent: true, opacity: 0, side: THREE.BackSide, depthTest: false, toneMapped: false }));
+    this.flash.renderOrder = 1000;
+    this.cam.add(this.flash);
     this.dolly.visible = false;
     scene.add(this.dolly);
     this.yaw = 0;
@@ -62,7 +72,8 @@ export class VR {
   // ---------- controllers ----------
   buildControllers() {
     const xr = this.renderer.xr;
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0xc0141c, roughness: 0.4 });
+    const gloveMat = new THREE.MeshPhysicalMaterial({ color: 0xc0141c, roughness: 0.35, clearcoat: 0.6 });
+    this.gloveMat = gloveMat;
     for (let i = 0; i < 2; i++) {
       const ray = xr.getController(i);
       const grip = xr.getControllerGrip(i);
@@ -70,8 +81,11 @@ export class VR {
       ray.addEventListener('connected', (e) => { hand.handedness = e.data.handedness; hand.gamepad = e.data.gamepad; hand.seen = false; });
       ray.addEventListener('disconnected', () => { hand.gamepad = null; hand.handedness = null; });
       // a little boxing glove in each hand
-      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12), gloveMat);
-      glove.scale.set(1, 0.9, 1.25);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 14), gloveMat);
+      glove.scale.set(1, 0.9, 1.3); glove.position.z = -0.02;
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.07, 16), new THREE.MeshStandardMaterial({ color: 0xf5f5f5 }));
+      cuff.rotation.x = Math.PI / 2; cuff.position.z = 0.08; glove.add(cuff);
+      hand.glove = glove;
       grip.add(glove);
       // pointer laser for the menus
       const laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1.5)]),
@@ -135,7 +149,7 @@ export class VR {
       const p = h.grip.position;
       if (h.seen && dt > 0) h.vel.lerp(p.clone().sub(h.prev).divideScalar(dt), 0.5);
       h.prev.copy(p); h.seen = true;
-      if (!menuOpen && (mode === 'fight' || mode === 'training') && h.cd <= 0) {
+      if (!menuOpen && !this.contactPunches && (mode === 'fight' || mode === 'training') && h.cd <= 0) {
         const forward = h.vel.dot(fwd), up = h.vel.y, speed = h.vel.length();
         let code = null;
         if (speed > 2.0 && up > 1.7 && up > forward) code = 'KeyL';
@@ -151,7 +165,7 @@ export class VR {
     const cam = this.gameCam;
     const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     const yaw = Math.atan2(-dir.x, -dir.z);
-    const target = cam.position.clone().add(new THREE.Vector3(0, -EYE * WORLD_SCALE, 0));
+    const target = cam.position.clone().add(new THREE.Vector3(0, -EYE * this.scale, 0));
     if (!this.placed || snapYaw) { this.dolly.position.copy(target); this.yaw = yaw; this.placed = true; }
     else {
       this.dolly.position.lerp(target, 1 - Math.exp(-6 * dt));
@@ -163,6 +177,67 @@ export class VR {
 
   render() { this.renderer.render(this.scene, this.cam); }
 
+  setScale(s) { if (this.scale !== s) { this.scale = s; this.dolly.scale.setScalar(s); this.placed = false; } }
+
+  // Which way you're looking, relative to the rig.
+  headYaw() {
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion);
+    return Math.atan2(-f.x, -f.z);
+  }
+
+  // Remember where you're standing in your room, so first person starts with your head on the bird.
+  recenter() { this.anchor.set(this.cam.position.x, this.cam.position.z); this.recentered = true; }
+
+  // First person: put your head at eyeY above pos, facing yaw. The caller hides the bird you play.
+  placeFP(pos, yaw, eyeY) {
+    if (!this.recentered) this.recenter();
+    const s = this.scale, c = Math.cos(yaw), sn = Math.sin(yaw);
+    const ax = this.anchor.x * s, az = this.anchor.y * s;
+    // rotate the room anchor by yaw and subtract it, so that spot in your room sits on pos
+    this.dolly.position.set(pos.x - (ax * c + az * sn), eyeY - this.cam.position.y * s, pos.z - (-ax * sn + az * c));
+    this.yaw = yaw; this.placed = true;
+    this.dolly.rotation.set(0, yaw, 0);
+  }
+
+  hitFlash(v = 0.45) { this.flashT = v; }
+
+  // Glove world position and hand speed (m/s, rig space).
+  handState(h) {
+    const p = new THREE.Vector3(); h.glove.getWorldPosition(p);
+    return { pos: p, speed: h.vel.length() };
+  }
+
+  classifyPunch(h) {
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.cam.quaternion); fwd.y = 0; fwd.normalize();
+    const v = h.vel, forward = v.dot(fwd), up = v.y;
+    const side = Math.abs(v.x * fwd.z - v.z * fwd.x);
+    if (up > 1.2 && up > forward) return 'upper';
+    if (side > forward * 0.9) return 'hook';
+    return 'jab';
+  }
+
+  // Both gloves up near your face = guard.
+  guardUp() {
+    let n = 0;
+    for (const h of this.hands) {
+      if (!h.gamepad) continue;
+      const d = h.grip.position.clone().sub(this.cam.position);
+      if (d.length() < 0.32 && d.y > -0.25) n++;
+    }
+    return n >= 2;
+  }
+
+  // A quick sideways head movement = slip.
+  headSlip(dt) {
+    const p = this.cam.position;
+    if (this.lastHead && dt > 0) {
+      const v = Math.hypot(p.x - this.lastHead.x, p.z - this.lastHead.z) / dt;
+      this.headV = v * 0.4 + (this.headV || 0) * 0.6;
+    }
+    this.lastHead = p.clone();
+    return (this.headV || 0) > 1.1;
+  }
+
   // ---------- floating panels ----------
   buildPanels() {
     const mk = (w, h, pw, ph) => {
@@ -170,14 +245,14 @@ export class VR {
       const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
       mesh.renderOrder = 999;
-      this.dolly.add(mesh);
+      this.panelRig.add(mesh);
       return { canvas, ctx: canvas.getContext('2d'), tex, mesh };
     };
-    this.hud = mk(1024, 512, 1.0, 0.5);
-    // Below the line of sight, tilted up like a scoreboard on the ring apron
-    this.hud.mesh.position.set(0, EYE - 0.78, -0.95); this.hud.mesh.rotation.x = -0.75;
-    this.menu = mk(1024, 1024, 1.0, 1.0);
-    this.menu.mesh.position.set(0, EYE - 0.05, -1.25);
+    // Sizes in metres as you see them: big enough to read without squinting.
+    this.hud = mk(1024, 512, 1.3, 0.65);
+    this.hud.mesh.position.set(0, -0.52, -0.9); this.hud.mesh.rotation.x = -0.5;
+    this.menu = mk(1024, 1024, 1.3, 1.3);
+    this.menu.mesh.position.set(0, 0.0, -1.2);
     this.menu.mesh.visible = false;
     this.rows = [];
   }
@@ -252,7 +327,7 @@ export class VR {
         const x = hit.uv.x * this.menu.canvas.width, y = (1 - hit.uv.y) * this.menu.canvas.height;
         const row = this.rows.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
         if (row) { this.hoverRow = row; h.hover = row; } else h.hover = null;
-        h.laser.scale.z = hit.distance / WORLD_SCALE / 1.5;
+        h.laser.scale.z = hit.distance / this.scale / 1.5;
       } else { h.hover = null; h.laser.scale.z = 1; }
     }
   }
@@ -282,7 +357,7 @@ export class VR {
       const t = Math.max(0, Math.ceil(f.timeLeft));
       text(`R${f.round}/${f.rounds}  ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, W / 2, 30, 40, '#ffb703', 'Bungee', '400', 'center');
       if (f.state === 'kd' && f.kdVictim === f.p) text('MASH THE TRIGGERS TO GET UP!', W / 2, 170, 36, '#fca5a5', 'Bungee', '400', 'center');
-      text('LT jab · RT hook · R grip upper · L grip block · A dodge · or really punch!', W / 2, H - 50, 24, '#d8cdb8', 'Nunito', '700', 'center');
+      text('Punch for real! Gloves up to block, slip your head to dodge · triggers jab/hook · X super', W / 2, H - 50, 24, '#d8cdb8', 'Nunito', '700', 'center');
     } else if (c && G.mode !== 'title') {
       text(`${c.name}  ·  ${c.rankLabel}  ·  Day ${c.day} ${c.timeLabel}  ·  $${Math.floor(c.money)}`, 30, 20, 30);
       bar(30, 64, 300, 16, c.energy / 100, '#38bdf8'); text('energy', 340, 58, 22, '#d8cdb8');
@@ -320,6 +395,13 @@ export class VR {
 
   // Redraw panels (about 10 times a second) and handle pointing.
   updatePanels(dt, G, world) {
+    // Panels follow your head's position at once and its direction lazily (snapping when a menu opens).
+    const hy = this.headYaw();
+    const opening = !!this.menuSource(G.mode) && !this.menu.mesh.visible;
+    this.panelRig.position.copy(this.cam.position);
+    const d = Math.atan2(Math.sin(hy - this.panelRig.rotation.y), Math.cos(hy - this.panelRig.rotation.y));
+    this.panelRig.rotation.y += opening ? d : d * (1 - Math.exp(-2.5 * dt));
+    if (this.flashT > 0) { this.flashT -= dt; this.flash.material.opacity = Math.max(0, this.flashT) * 0.9; } else this.flash.material.opacity = 0;
     const src = this.menuSource(G.mode);
     this.menu.mesh.visible = !!src;
     this.hud.mesh.visible = G.mode !== 'title' || !src;

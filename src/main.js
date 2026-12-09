@@ -13,7 +13,7 @@ import { UI } from './ui.js';
 import { Input } from './input.js';
 import { sfx } from './audio.js';
 import { Particles } from './particles.js';
-import { VR } from './vr.js';
+import { VR, FP_SCALE } from './vr.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -23,7 +23,7 @@ const TIME_SCALE = 1; // game minutes per real second
 const SETTINGS_KEY = 'boxing-birdies-settings';
 const settings = (() => {
   const isQuest = /OculusBrowser|Quest|Pacific/i.test(navigator.userAgent);
-  const base = { quality: (isQuest || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) ? 'low' : 'high', cam: 'shoulder', volume: 1, qualityChosen: false };
+  const base = { quality: (isQuest || (window.matchMedia && matchMedia('(pointer: coarse)').matches)) ? 'low' : 'high', cam: 'shoulder', volume: 1, qualityChosen: false, vrView: 'first' };
   try { Object.assign(base, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { /* ignore */ }
   const q = new URLSearchParams(location.search).get('q');
   if (q === 'low' || q === 'high') base.quality = q;
@@ -74,13 +74,16 @@ vr.onSupported = (ok) => { if (ok && G.renderTitle && G.mode === 'title') G.rend
 vr.onStart = () => {
   // Lighter rendering and a fixed ringside camera for comfort in the headset.
   world.sun.castShadow = false; world.arenaSpot.castShadow = false;
-  if (G.fight) G.fight.camMode = 'ringside';
+  if (G.fight) G.fight.camMode = vrFirstPerson() ? 'shoulder' : 'ringside';
+  vr.fpYaw = G.cam.yaw; vr.recentered = false;
+  if (G.career) vr.gloveMat.color.setHex(G.career.look().glove);
   G.cam.pitch = 0.3;
   ui.toast('VR on. Y = menu, B = use, A = jump/fly. In fights, punch for real!', '#93c5fd', 6000);
 };
 vr.onEnd = () => {
   world.sun.castShadow = true; world.arenaSpot.castShadow = settings.quality === 'high';
   if (G.fight) G.fight.camMode = settings.cam;
+  if (G.player) G.player.bird.root.visible = true;
 };
 function enterVR() {
   sfx.unlock();
@@ -632,7 +635,8 @@ function settingsPanel() {
     <p><b>Graphics</b></p>
     <div class="diff" id="gfx"><button data-q="high" class="${settings.quality === 'high' ? 'sel' : ''}">High</button><button data-q="low" class="${settings.quality === 'low' ? 'sel' : ''}">Low (faster)</button></div>
     <p class="diff-desc">Low turns off glow effects and lowers resolution now. Grass, trees and bird counts change the next time the game loads.</p>
-    ${vr.supported ? `<p><b>Virtual reality</b></p><div class="diff"><button id="vrSet">${vr.active ? 'Leave VR' : '🥽 Play in VR'}</button></div>` : ''}
+    ${vr.supported ? `<p><b>Virtual reality</b></p><div class="diff"><button id="vrSet">${vr.active ? 'Leave VR' : '🥽 Play in VR'}</button></div>
+    <p><b>VR view</b></p><div class="diff"><button data-vrview="first" class="${settings.vrView !== 'diorama' ? 'sel' : ''}">First person</button><button data-vrview="diorama" class="${settings.vrView === 'diorama' ? 'sel' : ''}">Diorama (comfort)</button></div>` : ''}
     <p><b>Sound</b></p>
     <div class="diff" id="vol">${[[0, 'Off'], [0.5, 'Quiet'], [1, 'Full']].map(([v, l]) => `<button data-v="${v}" class="${settings.volume === v ? 'sel' : ''}">${l}</button>`).join('')}</div>
     <p><b>Fight camera</b></p>
@@ -643,6 +647,12 @@ function settingsPanel() {
     body.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('sel', x === b));
     body.querySelector('#sdesc').textContent = c.D.desc;
     ui.toast(`Difficulty: ${c.D.label}`);
+  });
+  body.querySelectorAll('[data-vrview]').forEach((b) => b.onclick = () => {
+    settings.vrView = b.dataset.vrview; saveSettings();
+    body.querySelectorAll('[data-vrview]').forEach((x) => x.classList.toggle('sel', x === b));
+    vr.fpYaw = G.cam.yaw; vr.recentered = false;
+    if (G.fight && vr.active) G.fight.camMode = vrFirstPerson() ? 'shoulder' : 'ringside';
   });
   const vs = body.querySelector('#vrSet');
   if (vs) vs.onclick = () => { ui.closeModal(); if (vr.active) vr.exit(); else enterVR(); };
@@ -715,13 +725,17 @@ function beginFight({ opp, oppBird, center, bounds, rounds, roundTime, kind, npc
   G.player.vel.set(0, 0, 0);
   const team = G.team.filter((t) => t !== sparWith);
   G.fight = new Fight({
-    scene, world, ui, particles, camera, center, bounds, rounds, roundTime, kind, D: c.D, team, camMode: vr.active ? 'ringside' : settings.cam,
+    scene, world, ui, particles, camera, center, bounds, rounds, roundTime, kind, D: c.D, team, camMode: vr.active ? (vrFirstPerson() ? 'shoulder' : 'ringside') : settings.cam,
     playerBird: G.player.bird, playerStats: { ...c.stats }, playerName: c.name, playerEff: eff,
     oppBird, opp, playerSuper: SUPERS[c.birdId], introText: kind === 'arena' ? 'ROUND 1' : kind === 'spar' ? 'SPARRING!' : 'STREET FIGHT!',
     onEnd: (res) => endFight(res, { opp, oppBird, kind, npc, sparWith }),
   });
   G.fight.onCamMode = (m) => { if (!vr.active) { settings.cam = m; saveSettings(); } };
-  G.fight.onHit = (byPlayer, dmg) => { if (vr.active) vr.pulse(byPlayer ? Math.min(1, 0.3 + dmg / 30) : 0.9, byPlayer ? 50 : 120); };
+  G.fight.onHit = (byPlayer, dmg) => {
+    if (!vr.active) return;
+    vr.pulse(byPlayer ? Math.min(1, 0.3 + dmg / 30) : 0.9, byPlayer ? 50 : 120);
+    if (!byPlayer && vrFirstPerson()) vr.hitFlash(Math.min(0.6, 0.2 + dmg / 40));
+  };
   if (kind === 'arena') { world.arenaSpot.intensity = 220; sfx.cheer(0.5); }
 }
 
@@ -1013,6 +1027,7 @@ function applyOutfit() {
   nb.root.position.copy(old.root.position); nb.root.rotation.copy(old.root.rotation);
   scene.remove(old.root); scene.add(nb.root);
   G.player.bird = nb;
+  vr.gloveMat.color.setHex(c.look().glove);
   c.save();
 }
 
@@ -1107,11 +1122,74 @@ function watchPerformance() {
   }
 }
 
+// ---------- VR first person ----------
+function vrFirstPerson() { return settings.vrView !== 'diorama'; }
+
+// Before the game updates: walk where you look, punch with your real fists, guard and slip.
+function vrFirstPersonInput(dt) {
+  const fp = vrFirstPerson() && G.mode !== 'title' && G.player;
+  vr.contactPunches = !!(fp && G.mode === 'fight');
+  if (!fp) return;
+  if (vr.fpYaw === undefined) vr.fpYaw = G.cam.yaw;
+  if (G.mode === 'world') G.cam.yaw = vr.fpYaw + vr.headYaw();
+  if (G.mode !== 'fight' || !G.fight || ui.modalOpen) return;
+  const f = G.fight, o = f.o.bird.root, s = o.scale.x;
+  const head = o.position.clone().add(new THREE.Vector3(0, 1.86 * s, 0));
+  const body = o.position.clone().add(new THREE.Vector3(0, 1.1 * s, 0));
+  for (const h of vr.hands) {
+    if (!h.gamepad) continue;
+    h.hitCd = (h.hitCd || 0) - dt;
+    const st = vr.handState(h);
+    if (h.hitCd > 0 || st.speed < 1.3) continue;
+    const dh = st.pos.distanceTo(head), db = st.pos.distanceTo(body);
+    if (dh < 0.62 * s || db < 0.78 * s) {
+      const mult = clamp(st.speed / 3, 0.6, 1.5) * (dh < 0.62 * s ? 1.1 : 0.9);
+      if (f.vrPunch(vr.classifyPunch(h), mult)) { h.hitCd = 0.3; vr.pulse(0.8, 70, h.handedness); }
+    }
+  }
+  // Gloves up at your face blocks; a quick head slip dodges.
+  if (vr.guardUp()) { input.down.add('ShiftLeft'); vr.guarding = true; }
+  else if (vr.guarding) { vr.guarding = false; if (!vr.held.has('ShiftLeft')) input.down.delete('ShiftLeft'); }
+  vr.slipCd = (vr.slipCd || 0) - dt;
+  if (vr.headSlip(dt) && vr.slipCd <= 0) { input.pressed.add('Space'); vr.slipCd = 0.7; }
+}
+
+// After the game updates: put your head where the bird's eyes are (or above the diorama).
+function vrPlace(dt) {
+  const fp = vrFirstPerson() && G.mode !== 'title' && G.player;
+  vr.setScale(fp ? FP_SCALE : 2);
+  if (G.player) G.player.bird.root.visible = !fp;
+  if (!fp) { vr.place(dt, { snapYaw: vr.snapNext }); vr.snapNext = false; return; }
+  vr.snapNext = false;
+  const V = THREE.Vector3;
+  if (G.mode === 'drive' && G.car) {
+    const car = G.car;
+    const seat = car.group.localToWorld(new V(car.T.bus ? 0.7 : 0.42, 0, car.T.seat + 0.1));
+    vr.placeFP(seat, car.yaw + Math.PI, car.group.position.y + (car.T.bus ? 2.3 : car.T.low ? 1.0 : 1.2));
+  } else if (G.mode === 'fight' && G.fight) {
+    const f = G.fight;
+    const key = f.round + '|' + (f.state === 'intro');
+    if (vr.fightKey !== key) { vr.fightKey = key; const d = f.o.pos.clone().sub(f.p.pos); vr.fightYaw = Math.atan2(-d.x, -d.y); }
+    vr.placeFP(f.p.bird.root.position, vr.fightYaw, f.center.y + 1.9);
+  } else if (G.mode === 'training' && G.training) {
+    const st = world.stations[G.training.id];
+    vr.placeFP(st.pos, st.face + Math.PI, st.pos.y + 1.85);
+  } else {
+    vr.placeFP(G.player.pos, vr.fpYaw, G.player.pos.y + 1.85);
+  }
+}
+
 // ---------- main loop ----------
 const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
-  if (vr.active) vr.pollInput(dt, { mode: G.mode, menuOpen: ui.modalOpen || G.mode === 'title', onSnapTurn: (d) => { G.cam.yaw += d * Math.PI / 6; vr.snapNext = true; } });
+  if (vr.active) {
+    vr.pollInput(dt, { mode: G.mode, menuOpen: ui.modalOpen || G.mode === 'title', onSnapTurn: (d) => {
+      if (vrFirstPerson()) { if (G.mode === 'fight') vr.fightYaw += d * Math.PI / 6; else vr.fpYaw += d * Math.PI / 6; } else G.cam.yaw += d * Math.PI / 6;
+      vr.snapNext = true;
+    } });
+    vrFirstPersonInput(dt);
+  }
   watchPerformance();
   if (ui.modalOpen && input.wasPressed('Escape')) { ui.closeModal(); input.pressed.clear(); }
   if (document.body.dataset.mode !== G.mode) document.body.dataset.mode = G.mode;
@@ -1148,7 +1226,7 @@ function frame() {
   renderer.toneMappingExposure = 0.62 + (world.night || 0) * 0.45;
   particles.update(dt);
   if (vr.active) {
-    vr.place(dt, { snapYaw: vr.snapNext }); vr.snapNext = false;
+    vrPlace(dt);
     vr.updatePanels(dt, G, world);
     vr.render();
   } else if (composer) composer.render(); else renderer.render(scene, camera);

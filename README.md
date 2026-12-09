@@ -39,7 +39,11 @@ Pick one to box. The other two are your **corner team**: they live in the yard b
 
 ## VR (Meta Quest 3)
 
-Open the game in the Meta Quest browser and choose **🥽 Play in VR** on the title screen (or under **C → Settings**). Featherton appears at half scale, like a living diorama, and fights are watched from a ringside seat.
+Open the game in the Meta Quest browser and choose **🥽 Play in VR** on the title screen (or under **C → Settings**).
+
+**First person** (the default): you see through your bird's eyes. Walk and fly where you look, drive from the driver's seat, and train face to face with the heavy bag. In fights your real hands are the gloves: a punch lands when your glove actually reaches the opponent's head or body, and harder swings hit harder. Hold both gloves up at your face to block, and slip your head sideways to dodge. A red flash means you got tagged.
+
+**Diorama** (under **C → Settings → VR view**): a calmer option where Featherton appears at half scale and fights are watched from a ringside seat.
 
 | Quest controllers | |
 |---|---|
@@ -52,7 +56,7 @@ Open the game in the Meta Quest browser and choose **🥽 Play in VR** on the ti
 | Left trigger / right trigger | Jab / hook (or point and click in menus) |
 | Right grip | Uppercut |
 | Left grip | Block / run |
-| Real punches | Swing forward to jab or hook, swing up to uppercut |
+| Real punches | Hit the opponent with your glove (first person), or swing forward/up (diorama) |
 
 Menus and the HUD float in front of you; point a controller at a button and pull the trigger. Controllers buzz when punches land. On Quest, the game starts on the faster graphics setting.
 
