@@ -58,7 +58,7 @@ Open the game in the Meta Quest browser and choose **🥽 Play in VR** on the ti
 | Left grip | Block / run |
 | Real punches | Hit the opponent with your glove (first person), or swing forward/up (diorama) |
 
-**No controllers? Use your hands.** With Quest hand tracking, a laser comes out of each hand when a menu is open:
+**No controllers? Use your hands.** With Quest hand tracking, a laser comes out of each hand when a menu is open. A ring shows where it points: it turns **green and bigger** when it is on a button you can press.
 
 | Hand tracking | |
 |---|---|

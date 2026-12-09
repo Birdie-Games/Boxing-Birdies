@@ -96,6 +96,15 @@ export class VR {
       laser.visible = false;
       ray.add(laser);
       hand.laser = laser;
+      // a ring where the laser touches the menu: white on the panel, green and bigger on a button
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide });
+      const dot = new THREE.Mesh(new THREE.RingGeometry(0.03, 0.048, 40), dotMat);
+      const edgeMat = new THREE.MeshBasicMaterial({ color: 0x141020, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
+      const edge = new THREE.Mesh(new THREE.RingGeometry(0.024, 0.055, 40), edgeMat); // dark outline so it shows on any colour
+      const centre = new THREE.Mesh(new THREE.CircleGeometry(0.009, 20), dotMat);
+      edge.position.z = -0.001; dot.add(edge, centre);
+      edge.renderOrder = 1000; centre.renderOrder = 1002; dot.renderOrder = 1001; dot.visible = false;
+      hand.dot = dot;
       this.dolly.add(ray, grip);
       this.hands.push(hand);
     }
@@ -334,19 +343,26 @@ export class VR {
 
   hoverAndRows() {
     this.hoverRow = null;
+    for (const h of this.hands) if (h.dot) h.dot.visible = false;
     if (!this.menu.mesh.visible) return;
     for (const h of this.hands) {
       if (!h.handedness) continue;
       const m = h.ray.matrixWorld;
       this.raycaster.ray.origin.setFromMatrixPosition(m);
       this.raycaster.ray.direction.set(0, 0, -1).transformDirection(m);
-      const hit = this.raycaster.intersectObject(this.menu.mesh)[0];
+      const hit = this.raycaster.intersectObject(this.menu.mesh, false)[0];
       if (hit && hit.uv) {
         const x = hit.uv.x * this.menu.canvas.width, y = (1 - hit.uv.y) * this.menu.canvas.height;
         const row = this.rows.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
         if (row) { this.hoverRow = row; h.hover = row; } else h.hover = null;
         h.laser.scale.z = hit.distance / this.scale / 1.5;
-      } else { h.hover = null; h.laser.scale.z = 1; }
+        if (h.dot.parent !== this.menu.mesh) this.menu.mesh.add(h.dot);
+        const gp2 = this.menu.mesh.geometry.parameters;
+        h.dot.position.set((hit.uv.x - 0.5) * gp2.width, (hit.uv.y - 0.5) * gp2.height, 0.004);
+        h.dot.visible = true;
+        h.dot.scale.setScalar(row ? 1.35 : 1);
+        h.dot.material.color.set(row && !row.btn.disabled ? 0x3fe07a : 0xffffff);
+      } else { h.hover = null; h.laser.scale.z = 1; h.dot.visible = false; }
     }
   }
 
